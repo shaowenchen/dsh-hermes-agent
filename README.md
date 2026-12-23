@@ -3,7 +3,8 @@
 Open **Hermes** in the DeepSeek Harness sidebar to inspect and manage the local
 Hermes Agent installation: gateway state and controls, conversations from
 `~/.hermes/state.db`, transcripts, and new or continued chats through the
-Hermes CLI.
+Hermes CLI. The panel opens on the **Chat** tab so you can talk to Hermes
+directly.
 
 ## Install
 
@@ -41,10 +42,30 @@ dsh plugin --profile web remove dsh-hermes-plugin
 
 ## UI
 
-The panel polls every 2 s while a chat job or gateway transition is active and
+The panel polls every 1 s while a chat job or gateway transition is active and
 every 8 s otherwise, and pauses while the page is hidden.
 
-### Overview
+### Chat (default)
+
+The **Chat** tab is a direct conversation surface:
+
+- Type a message and press Enter (Shift+Enter inserts a newline). The first
+  message starts a new Hermes session; later messages continue that session.
+- The first message can optionally set a working directory; empty uses the
+  plugin's `defaultChatCwd`, otherwise the user home.
+- Replies stream from `hermes chat --format stream-json`. Text deltas appear as
+  they arrive, and an active tool call shows “Running `<tool>`…”. While a turn
+  runs, the composer is disabled and the turn can be cancelled.
+- When the first turn finishes, the new session opens automatically in the
+  Chat tab. **Open in sessions** switches to the session detail; session detail
+  has **Open in chat** to come back.
+- Tool output and reasoning are not streamed into the chat bubble; after the
+  turn completes they are read from `state.db` and shown collapsed.
+
+Only one chat job runs at a time by default (`chatConcurrency: 1`) to protect
+this machine's memory. Additional requests queue.
+
+### Sessions tab overview
 
 Four cards sit above the list:
 
@@ -66,9 +87,8 @@ archived sessions.
 
 Status is derived as follows:
 
-- `running`: the session has a live lease, a plugin chat job is running for it,
-  or it is still open and had activity within the last 15 minutes
-- `open`: `ended_at` is empty but the activity window has passed
+- `running`: the session has a live lease or a plugin chat job is running for it
+- `open`: `ended_at` is empty and no live lease/job is present
 - `ended`: `ended_at` is set
 
 Each card shows the title or preview, source, status, model, message count,
@@ -86,16 +106,14 @@ tokens and last activity. Clicking it opens the conversation.
 - Composer sends the next message through `hermes chat --query-file … --format
   stream-json --resume <id>`. While a job is queued or running, the composer is
   disabled and a job banner offers Cancel.
-- Only one chat job runs at a time by default (`chatConcurrency: 1`) to protect
-  this machine's memory. Additional requests queue.
 
-### New conversation
+### Starting a conversation
 
-The **New chat** button opens a modal with a message and optional working
-directory (empty uses the plugin's `defaultChatCwd`, otherwise the user home).
-The job runs `hermes chat` without `--resume`; when it finishes, the panel opens
-the new session. Hermes decides the session source for finite runs (normally
-`oneshot` when routed through a running gateway).
+The **New chat** button in the header switches to the Chat tab and resets it to
+a fresh conversation. The job runs `hermes chat` without `--resume`; when it
+finishes, the new session opens in the Chat tab. Hermes decides the session
+source for finite runs (normally `oneshot` when routed through a running
+gateway).
 
 ### Gateway controls
 

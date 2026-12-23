@@ -46,15 +46,11 @@ test('previewText collapses whitespace and truncates', () => {
   assert.equal(previewText('123456', 3), '123…')
 })
 
-test('deriveSessionStatus uses live ids, ended_at and the 15-minute window', () => {
+test('deriveSessionStatus uses live ids and ended_at', () => {
   const now = Date.now()
-  assert.equal(deriveSessionStatus({ id: 'a', ended_at: null, last_activity_at: now / 1000 }, { now }), 'running')
-  assert.equal(deriveSessionStatus({ id: 'a', ended_at: null, last_activity_at: now / 1000 }, {
-    now: now + 20 * 60 * 1000,
-  }), 'open')
-  assert.equal(deriveSessionStatus({ id: 'a', ended_at: (now - 1000) / 1000 }, { now }), 'ended')
+  assert.equal(deriveSessionStatus({ id: 'a', ended_at: null, last_activity_at: now / 1000 }), 'open')
+  assert.equal(deriveSessionStatus({ id: 'a', ended_at: (now - 1000) / 1000 }), 'ended')
   assert.equal(deriveSessionStatus({ id: 'a', ended_at: (now - 1000) / 1000 }, {
-    now,
     runningIds: new Set(['a']),
   }), 'running')
 })
@@ -85,7 +81,7 @@ test('mapSessionRow maps tokens, flags, timestamps and title fallback', () => {
   const session = mapSessionRow(row, { now: 1798000200000 })
   assert.equal(session.title, '群聊')
   assert.equal(session.source, 'weixin')
-  assert.equal(session.status, 'running')
+  assert.equal(session.status, 'open')
   assert.equal(session.messageCount, 3)
   assert.equal(session.toolCallCount, 2)
   assert.deepEqual(session.tokens, { input: 100, output: 20, cacheRead: 50, cacheWrite: 5, reasoning: 2, total: 120 })

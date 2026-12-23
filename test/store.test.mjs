@@ -142,8 +142,10 @@ if (args[0] === 'chat') {
   const sid = ri >= 0 ? args[ri + 1] : 'local-fake-new'
   console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: '' }))
   console.log(JSON.stringify({ type: 'text', text: 'ok:' + text.trim() }))
-  console.log(JSON.stringify({ type: 'result', session_id: sid, exit_code: 0, text: 'ok:' + text.trim(), tokens: { input: 4, output: 2, total: 6 }, duration_ms: 9 }))
-  process.exit(0)
+  setTimeout(() => {
+    console.log(JSON.stringify({ type: 'result', session_id: sid, exit_code: 0, text: 'ok:' + text.trim(), tokens: { input: 4, output: 2, total: 6 }, duration_ms: 9 }))
+  }, 250)
+  return
 }
 console.error('unexpected hermes args: ' + args.join(' '))
 process.exit(2)
@@ -186,8 +188,8 @@ process.exit(0)
     assert.equal(snapshot.overview.totalSessions, 4)
     assert.equal(snapshot.overview.hiddenSessions, 1)
     assert.equal(snapshot.overview.archivedSessions, 1)
-    assert.equal(snapshot.overview.runningSessions, 2)
-    assert.equal(snapshot.overview.openSessions, 1)
+    assert.equal(snapshot.overview.runningSessions, 1)
+    assert.equal(snapshot.overview.openSessions, 2)
     assert.equal(snapshot.overview.endedSessions, 1)
     assert.equal(snapshot.overview.totalMessages, 9)
     assert.equal(snapshot.overview.totalToolCalls, 3)
@@ -196,7 +198,7 @@ process.exit(0)
     assert.equal(snapshot.sessions[0].title, 'Alpha')
     assert.equal(snapshot.sessions[0].pinned, true)
     assert.equal(snapshot.sessions[0].preview, 'hello')
-    assert.equal(snapshot.sessions[0].status, 'running')
+    assert.equal(snapshot.sessions[0].status, 'open')
     assert.equal(snapshot.sessions[1].status, 'running')
     assert.equal(snapshot.sessions[2].status, 'open')
 
@@ -238,10 +240,25 @@ process.exit(0)
 
     const newJob = await store.sendMessage({ message: 'hello hermes', cwd: root })
     assert.equal(newJob.kind, 'chat')
+    let streaming = null
+    const streamingDeadline = Date.now() + 5000
+    while (Date.now() < streamingDeadline) {
+      const observed = store.getJob(newJob.id)
+      if (observed.partialText) {
+        streaming = observed
+        break
+      }
+      if (['succeeded', 'failed', 'cancelled'].includes(observed.status)) break
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    assert.equal(streaming?.partialText, 'ok:hello hermes')
+    assert.equal(streaming?.status, 'running')
     const newDone = await waitForJob(store, newJob.id)
     assert.equal(newDone.status, 'succeeded')
     assert.equal(newDone.resultSessionId, 'local-fake-new')
     assert.equal(newDone.output, 'ok:hello hermes')
+    assert.equal(newDone.partialText, 'ok:hello hermes')
+    assert.equal(newDone.activity, null)
     assert.equal(newDone.exitCode, 0)
     assert.equal(newDone.usage.total, 6)
     assert.equal(newDone.durationMs, 9)

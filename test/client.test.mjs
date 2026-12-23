@@ -192,6 +192,12 @@ function setInputValue(input, value) {
   input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
 }
 
+function setTextareaValue(textarea, value) {
+  const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set
+  setter.call(textarea, value)
+  textarea.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+}
+
 function click(element) {
   element.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
 }
@@ -200,15 +206,18 @@ function findButton(container, text) {
   return [...container.querySelectorAll('button')].find((button) => button.textContent.includes(text))
 }
 
-async function renderPanel() {
-  const snapshot = payload()
+async function renderPanel({ initialData, postHandler } = {}) {
+  const snapshot = initialData || payload()
   const posts = []
-  const state = { data: snapshot }
+  const state = { data: snapshot, details: {} }
   const fetcher = async (url, init) => {
     if (init && init.method === 'POST') {
       const body = JSON.parse(init.body)
       posts.push(body)
+      const handled = postHandler ? await postHandler(body, state) : undefined
+      if (handled) return handled
       if (body.op === 'session') {
+        if (state.details[body.id]) return { ok: true, status: 200, json: async () => state.details[body.id] }
         const session = state.data.sessions.find((entry) => entry.id === body.id) || state.data.sessions[0]
         return { ok: true, status: 200, json: async () => detailFor(session) }
       }
@@ -231,7 +240,7 @@ async function renderPanel() {
     root.render(React.createElement(mainReg.component, {}))
   })
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)) })
-  return { container, root, posts, host }
+  return { container, root, posts, host, state }
 }
 
 test('client bundle registers the Hermes sidebar entry, panel and matching dictionaries', () => {
@@ -257,6 +266,15 @@ test('client bundle registers the Hermes sidebar entry, panel and matching dicti
 
 test('panel shows the gateway, session cards, filters and one conversation transcript', async () => {
   const { container, posts } = await renderPanel()
+  assert.ok(container.querySelector('.dh-chat'), 'chat tab is the default view')
+  assert.match(container.textContent, /直接和 Hermes 对话/)
+  const tabs = [...container.querySelectorAll('.dh-tab')]
+  assert.equal(tabs.length, 2)
+  await act(async () => {
+    click(tabs[1])
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  })
+  assert.equal(container.querySelector('.dh-chat'), null)
   const text = container.textContent
   assert.match(text, /Hermes/)
   assert.match(text, /运行中/)
@@ -297,4 +315,118 @@ test('panel shows the gateway, session cards, filters and one conversation trans
   assert.match(container.textContent, /tool output/)
   assert.match(container.textContent, /调用工具：terminal/)
   assert.match(container.textContent, /思考过程/)
+})
+
+test('chat tab sends a message, shows streamed output, then opens the created session', async () => {
+  const initial = payload()
+  initial.sessions = []
+  initial.overview = {
+    ...initial.overview,
+    totalSessions: 0,
+    runningSessions: 0,
+    openSessions: 0,
+    endedSessions: 0,
+    archivedSessions: 0,
+    totalMessages: 0,
+    totalToolCalls: 0,
+    tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    models: [],
+    costUsd: null,
+  }
+  initial.listInfo = { total: 0, hasMore: false, sourceLimited: false }
+  let runningJob = null
+  const { container, posts, state } = await renderPanel({
+    initialData: initial,
+    postHandler: async (body, hostState) => {
+      if (body.op !== 'send') return undefined
+      runningJob = {
+        id: 'job-1',
+        kind: 'chat',
+        status: 'running',
+        sessionId: null,
+        resultSessionId: null,
+        messagePreview: body.message,
+        queuedAt: Date.now(),
+        startedAt: Date.now(),
+        endedAt: null,
+        exitCode: null,
+        error: null,
+        output: null,
+        partialText: 'Hel',
+        activity: 'terminal',
+        durationMs: null,
+        usage: null,
+      }
+      hostState.data = { ...hostState.data, jobs: [runningJob] }
+      return { ok: true, status: 200, json: async () => ({ ok: true, job: runningJob, jobs: [runningJob] }) }
+    },
+  })
+
+  assert.ok(container.querySelector('.dh-chat'))
+  const textarea = container.querySelector('.dh-chat .dh-composer-input')
+  assert.ok(textarea)
+  await act(async () => {
+    setTextareaValue(textarea, '你好 Hermes')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+  const sendButton = container.querySelector('.dh-chat .dh-composer .dh-btn-primary')
+  assert.ok(sendButton && !sendButton.disabled)
+  await act(async () => {
+    click(sendButton)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+  assert.ok(posts.some((body) => body.op === 'send' && body.message === '你好 Hermes'))
+  assert.match(container.textContent, /你好 Hermes/)
+  assert.match(container.textContent, /Hel/)
+  assert.match(container.textContent, /正在调用 terminal/)
+  assert.ok(container.querySelector('.dh-msg-streaming'))
+  assert.ok(container.querySelector('.dh-msg-pending'))
+
+  const created = {
+    ...payload().sessions[0],
+    id: 's9',
+    title: 'Auto session',
+    source: 'oneshot',
+    preview: '你好 Hermes',
+    messageCount: 2,
+    pinned: false,
+    status: 'running',
+    lastActivityAt: Date.now(),
+  }
+  state.details.s9 = {
+    ok: true,
+    session: created,
+    hasMore: false,
+    messages: [
+      { id: 1, role: 'user', text: '你好 Hermes', truncated: false, toolCalls: [], reasoning: null, timestamp: Date.now() - 1000 },
+      { id: 2, role: 'assistant', text: 'Hello', truncated: false, toolCalls: [], reasoning: null, timestamp: Date.now() },
+    ],
+  }
+  state.data = {
+    ...state.data,
+    jobs: [{
+      ...runningJob,
+      status: 'succeeded',
+      resultSessionId: 's9',
+      output: 'Hello',
+      partialText: 'Hello',
+      activity: null,
+      endedAt: Date.now(),
+      exitCode: 0,
+    }],
+    sessions: [created],
+    listInfo: { total: 1, hasMore: false, sourceLimited: false },
+  }
+  const refresh = findButton(container, '刷新')
+  assert.ok(refresh, 'refresh button exists')
+  await act(async () => {
+    click(refresh)
+    await new Promise((resolve) => setTimeout(resolve, 80))
+  })
+  assert.ok(posts.some((body) => body.op === 'session' && body.id === 's9'))
+  assert.equal(container.querySelector('.dh-chat-title').textContent, 'Auto session')
+  assert.match(container.textContent, /Hello/)
+  assert.equal(container.querySelector('.dh-msg-streaming'), null)
+  assert.equal(container.querySelector('.dh-msg-pending'), null)
+  assert.equal(container.querySelectorAll('.dh-msg').length, 2)
 })
