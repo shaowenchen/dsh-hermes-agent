@@ -1,6 +1,6 @@
 {
   "name": "dsh-hermes-plugin",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "DeepSeek Harness Hermes: talk to Hermes directly with streamed Markdown replies and a searchable history rail, browse Hermes sessions from state.db, control the systemd user gateway, and manage sessions through the Hermes CLI.",
   "type": "module",
   "main": "./lib/index.js",
