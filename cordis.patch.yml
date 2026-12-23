@@ -1,0 +1,7 @@
+# Bundle patch layer for dsh-hermes-plugin: one host row that registers the
+# authenticated `/api/dsh.hermes` route and the `hermes_manage` tool. The
+# `dsh.client` declaration in package.json loads the Hermes panel from
+# ./lib/client.js.
+- insert:
+    - id: dsh-hermes-plugin
+      name: dsh-hermes-plugin

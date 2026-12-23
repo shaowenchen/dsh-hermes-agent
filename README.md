@@ -1,0 +1,218 @@
+# dsh-hermes-plugin
+
+Open **Hermes** in the DeepSeek Harness sidebar to inspect and manage the local
+Hermes Agent installation: gateway state and controls, conversations from
+`~/.hermes/state.db`, transcripts, and new or continued chats through the
+Hermes CLI.
+
+## Install
+
+Install from GitHub (default branch):
+
+```sh
+dsh plugin --profile web add github:shaowenchen/dsh-hermes-plugin
+```
+
+Or install a local checkout:
+
+```sh
+dsh plugin --profile web add file:/path/to/dsh-hermes-plugin
+```
+
+Restart `dsh web` afterwards. The package declares `dsh.bundle.patch`, so `dsh
+plugin` also adds `dsh-hermes-plugin` to the profile's `dsh.profile.bundles`.
+
+Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (the Host reads Hermes'
+SQLite store through `node:sqlite`), a Hermes installation with `state.db`, and
+the Hermes CLI. Linux systemd `--user` is required for the gateway control
+buttons; without systemd the plugin falls back to `hermes gateway`.
+
+### Upgrade
+
+```sh
+dsh plugin --profile web update dsh-hermes-plugin
+```
+
+### Uninstall
+
+```sh
+dsh plugin --profile web remove dsh-hermes-plugin
+```
+
+## UI
+
+The panel polls every 2 s while a chat job or gateway transition is active and
+every 8 s otherwise, and pauses while the page is hidden.
+
+### Overview
+
+Four cards sit above the list:
+
+- **Gateway**: service state, messaging platform chips, PID, memory, active
+  agents, version and service unit, with Start / Stop / Restart buttons.
+  Stop and restart ask for confirmation first.
+- **Conversations**: total, running and open counts plus archived count.
+- **Token usage**: cumulative input/output/cached tokens and estimated cost.
+- **Models**: the top Hermes models by session count and tokens, plus total
+  messages and tool calls.
+
+### Conversation list
+
+Sessions come from `state.db` and are ordered with pinned sessions first, then
+by last activity. The toolbar filters by free-text search (title, source,
+model, working directory, session id, first/last user message preview), source
+(`weixin`, `local`, `cron`, `oneshot`, …), status (running / open / ended) and
+archived sessions.
+
+Status is derived as follows:
+
+- `running`: the session has a live lease, a plugin chat job is running for it,
+  or it is still open and had activity within the last 15 minutes
+- `open`: `ended_at` is empty but the activity window has passed
+- `ended`: `ended_at` is set
+
+Each card shows the title or preview, source, status, model, message count,
+tokens and last activity. Clicking it opens the conversation.
+
+### Conversation view
+
+- Header with back, pin, rename and delete actions, title, status/source
+  badges, model, working directory, message/tool counts, token total and cost.
+- Transcript: active messages only (`active = 1`), with hidden internal rows
+  omitted. User, assistant and tool rows are shown separately. Tool output and
+  reasoning are collapsed by default. Individual message text is capped at
+  6,000 characters; tool output remains collapsible.
+- “Load earlier messages” paginates by message id (80 messages per request).
+- Composer sends the next message through `hermes chat --query-file … --format
+  stream-json --resume <id>`. While a job is queued or running, the composer is
+  disabled and a job banner offers Cancel.
+- Only one chat job runs at a time by default (`chatConcurrency: 1`) to protect
+  this machine's memory. Additional requests queue.
+
+### New conversation
+
+The **New chat** button opens a modal with a message and optional working
+directory (empty uses the plugin's `defaultChatCwd`, otherwise the user home).
+The job runs `hermes chat` without `--resume`; when it finishes, the panel opens
+the new session. Hermes decides the session source for finite runs (normally
+`oneshot` when routed through a running gateway).
+
+### Gateway controls
+
+On Linux the Host uses `systemctl --user` for the configured unit
+(`hermes-gateway` by default). `start`, `stop` and `restart` are issued with
+`--no-block`, so the request returns immediately and the UI follows the
+transition by polling. If the unit is not loaded, actions fall back to `hermes
+gateway <action>`. The service unit, PID, state and platforms are also read from
+`gateway_state.json`.
+
+The gateway is independent from DSH; restarting it does not restart DSH.
+
+## Agent tool
+
+The Host registers the model-facing `hermes_manage` tool:
+
+```
+action: status | list | read | send | job | cancel | gateway | rename | pin | delete
+  status                    gateway state + session/token overview
+  list                      query, source, status, archived, limit
+  read                      id, limit, before
+  send                      message, optional id (omit for a new session), cwd
+  job / cancel              jobId
+  gateway                   gatewayAction: start | stop | restart
+  rename                    id, title
+  pin                       id, pinned
+  delete                    id, confirm: true
+```
+
+`send` is asynchronous: it returns a job id; use `job` to poll. Delete requires
+an explicit `confirm: true`.
+
+## HTTP API
+
+The Host registers an authenticated exact Fetch route on the `/api` channel:
+
+- `GET /api/dsh.hermes?limit=200&source=all&status=all&archived=include&query=`
+  returns `{ ok, generatedAt, home, stateDb, sessions, overview, listInfo,
+  gateway, jobs, error }`.
+- `POST /api/dsh.hermes` with one of:
+  - `{ op: "session", id, limit?, before? }`
+  - `{ op: "send", id?, message, cwd? }`
+  - `{ op: "cancel", jobId }`
+  - `{ op: "job", jobId }`
+  - `{ op: "gateway", gatewayAction }`
+  - `{ op: "rename", id, title }`
+  - `{ op: "pin", id, pinned }`
+  - `{ op: "delete", id }`
+
+Errors return HTTP 400 with `{ ok: false, error }`.
+
+## CLI (offline)
+
+The package ships `dsh-hermes`, which reads the same Hermes state without the
+web server:
+
+```sh
+dsh-hermes status [--json]
+dsh-hermes list [--query TEXT] [--source SOURCE] [--status running|open|ended] \
+                [--archived exclude|include|only] [--limit N] [--json]
+dsh-hermes show <session-id> [--limit N] [--before MESSAGE-ID] [--json]
+dsh-hermes gateway [status|start|stop|restart] [--json]
+```
+
+`--home` and `--binary` override Hermes discovery. Otherwise the CLI uses
+`$HERMES_HOME` or `~/.hermes`. The CLI does not start chats; use the panel or
+`hermes chat`.
+
+## Configuration
+
+The bundle row can be configured in the profile patch:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `home` | `$HERMES_HOME` or `~/.hermes` | Hermes home; supports `~/` |
+| `binary` | auto-detect | Hermes CLI path |
+| `serviceUnit` | `hermes-gateway` | systemd `--user` unit |
+| `defaultChatCwd` | user home | working directory for new chats |
+| `chatConcurrency` | `1` | concurrent `hermes chat` processes |
+
+## Data model and limits
+
+- `state.db` is opened read-only. Renames, pins and deletes use `hermes sessions
+  rename|pin|unpin|delete` so Hermes' own checks run.
+- Transcripts use `messages.active = 1`; compacted/hidden rows are not shown.
+- Message text is truncated to 6,000 characters and reasoning to 2,500
+  characters in the API payload.
+- Session list reads at most 2,000 rows and returns up to 200 by default
+  (2,000 maximum through the API).
+- Chat jobs run as child processes and exist only for the current DSH Host
+  lifetime. They are terminated when the plugin unloads.
+- Chat messages are written to a private temporary file and passed with
+  `--query-file`; they are not placed in the process argument list.
+- Tools that need interactive approval may not run in the headless CLI. The
+  plugin does not pass `--yolo`.
+
+## Development
+
+```sh
+npm install
+npm test
+```
+
+The tests cover the pure helpers, a temporary Hermes SQLite store with a fake
+Hermes CLI, the browser panel in jsdom, and a real `dsh plugin --profile … add`
+installation into a temporary DSH home.
+
+## Files
+
+| Path | Role |
+|---|---|
+| `lib/index.js` | Host plugin: Fetch route, `hermes_manage` tool |
+| `lib/store.js` | Hermes SQLite reader, gateway control, chat job queue |
+| `lib/core.js` | Pure mapping/parsing helpers shared with the CLI and tests |
+| `lib/config.js` | Plugin configuration schema |
+| `lib/client.js` | Browser half: sidebar entry + Hermes panel |
+| `bin/dsh-hermes.js` | Offline CLI |
+| `cordis.patch.yml` | Bundle patch inserting the Host row |
+| `locale/{zh,en}.json` | Plugin manager title and description |
+| `icon.svg` | Plugin icon |

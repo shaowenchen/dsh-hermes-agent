@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Hermes",
+    "description": "Inspect the local Hermes Agent gateway and conversations without leaving DeepSeek Harness. The panel lists Hermes sessions from state.db with search, source and status filters; opens a transcript with collapsible tool output and reasoning; starts new conversations or continues an existing one through the Hermes CLI; and starts, stops or restarts the systemd user gateway service. Rename, pin and delete session operations go through the Hermes CLI. New conversations use Hermes' default finite-run source (oneshot when routed through the running gateway). Chat jobs run asynchronously and are limited by the plugin's concurrency setting; tools that require interactive approval may not run in the headless CLI. The plugin reads state.db read-only and follows state.db schema changes only as far as the current Hermes store exposes them."
+  }
+}

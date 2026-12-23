@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Hermes",
+    "description": "在 DeepSeek Harness 中查看本地 Hermes Agent 网关与对话。面板从 state.db 读取 Hermes 会话，支持搜索、来源和状态筛选；打开对话可查看消息、折叠工具输出和思考过程；可通过 Hermes CLI 新建对话或继续已有对话；可启动、停止、重启 systemd 用户级网关服务。重命名、置顶和删除会话通过 Hermes CLI 执行。新对话沿用 Hermes 对有限任务的默认来源（经运行中的网关时通常为 oneshot）。对话任务异步运行，并发数受插件配置限制；需要人工批准的工具在无终端环境中可能无法执行。插件以只读方式访问 state.db，对 schema 变化的兼容以当前 Hermes 会话库实际暴露的字段为限。"
+  }
+}
