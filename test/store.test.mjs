@@ -142,6 +142,8 @@ if (args[0] === 'chat') {
   const sid = ri >= 0 ? args[ri + 1] : 'local-fake-new'
   console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: '' }))
   console.log(JSON.stringify({ type: 'text', text: 'ok:' + text.trim() }))
+  console.log(JSON.stringify({ type: 'tool_use', name: 'terminal' }))
+  console.log(JSON.stringify({ type: 'tool_result' }))
   setTimeout(() => {
     console.log(JSON.stringify({ type: 'result', session_id: sid, exit_code: 0, text: 'ok:' + text.trim(), tokens: { input: 4, output: 2, total: 6 }, duration_ms: 9 }))
   }, 250)
@@ -253,12 +255,14 @@ process.exit(0)
     }
     assert.equal(streaming?.partialText, 'ok:hello hermes')
     assert.equal(streaming?.status, 'running')
+    assert.equal(streaming?.tools?.[0]?.name, 'terminal')
     const newDone = await waitForJob(store, newJob.id)
     assert.equal(newDone.status, 'succeeded')
     assert.equal(newDone.resultSessionId, 'local-fake-new')
     assert.equal(newDone.output, 'ok:hello hermes')
     assert.equal(newDone.partialText, 'ok:hello hermes')
     assert.equal(newDone.activity, null)
+    assert.equal(newDone.tools[0].done, true)
     assert.equal(newDone.exitCode, 0)
     assert.equal(newDone.usage.total, 6)
     assert.equal(newDone.durationMs, 9)

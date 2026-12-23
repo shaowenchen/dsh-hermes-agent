@@ -184,6 +184,7 @@ test.afterEach(async () => {
   }
   while (hosts.length > 0) hosts.pop().dispose()
   dom.window.document.body.innerHTML = ''
+  dom.window.localStorage.clear()
 })
 
 function setInputValue(input, value) {
@@ -433,4 +434,103 @@ test('chat tab sends a message, shows streamed output, then opens the created se
   assert.equal(container.querySelector('.dh-msg-streaming'), null)
   assert.equal(container.querySelector('.dh-msg-pending'), null)
   assert.equal(container.querySelectorAll('.dh-msg').length, 2)
+})
+
+test('chat tab lists recent conversations in a rail and switches transcript without leaving chat', async () => {
+  const { container, posts } = await renderPanel()
+  assert.ok(container.querySelector('.dh-chat-layout'))
+  assert.ok(container.querySelector('.dh-rail'))
+  const railItems = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+  assert.equal(railItems.length, 2)
+  assert.match(container.querySelector('.dh-rail').textContent, /Alpha/)
+  assert.match(container.querySelector('.dh-rail').textContent, /Beta/)
+
+  const search = container.querySelector('.dh-rail-search')
+  await act(async () => {
+    setInputValue(search, 'beta')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  assert.equal(container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)').length, 1)
+  await act(async () => {
+    setInputValue(search, '')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+
+  const beta = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+    .find((item) => item.textContent.includes('Beta'))
+  assert.ok(beta)
+  await act(async () => {
+    click(beta)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+  assert.ok(posts.some((body) => body.op === 'session' && body.id === 's2'))
+  assert.equal(container.querySelector('.dh-chat-title').textContent, 'Beta')
+  assert.match(container.querySelector('.dh-rail').textContent, /Beta/)
+  assert.equal(container.querySelector('.dh-rail-item[data-active="true"]')?.textContent.includes('Beta'), true)
+  assert.equal(dom.window.localStorage.getItem('dsh-hermes.chat-session'), 's2')
+})
+
+test('chat transcript renders Markdown, code blocks and message actions', async () => {
+  const markdownText = [
+    '**粗体** 和 `行内代码`',
+    '',
+    '```js',
+    'console.log(1)',
+    '```',
+    '',
+    '- 第一项',
+    '- 第二项',
+  ].join('\n')
+  const { container } = await renderPanel({
+    initialData: payload(),
+    postHandler: async (body) => {
+      if (body.op !== 'session') return undefined
+      const session = payload().sessions.find((entry) => entry.id === body.id) || payload().sessions[0]
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          session,
+          hasMore: false,
+          messages: [
+            {
+              id: 1,
+              role: 'assistant',
+              text: markdownText,
+              truncated: false,
+              toolCalls: [],
+              reasoning: null,
+              timestamp: Date.now(),
+            },
+          ],
+        }),
+      }
+    },
+  })
+  const item = container.querySelector('.dh-rail-item:not(.dh-rail-new)')
+  await act(async () => {
+    click(item)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+  assert.equal(container.querySelector('.dh-md strong')?.textContent, '粗体')
+  assert.equal(container.querySelector('.dh-md-code')?.textContent, '行内代码')
+  assert.equal(container.querySelector('.dh-md-codeblock pre')?.textContent, 'console.log(1)')
+  assert.equal(container.querySelectorAll('.dh-md-list li').length, 2)
+  assert.ok(container.querySelector('.dh-msg-copy'))
+  assert.ok(container.querySelector('.dh-md-copy'))
+})
+
+test('chat empty state offers prompt suggestions that fill the composer', async () => {
+  const initial = payload()
+  initial.sessions = []
+  initial.listInfo = { total: 0, hasMore: false, sourceLimited: false }
+  const { container } = await renderPanel({ initialData: initial })
+  const suggestions = container.querySelectorAll('.dh-suggestion')
+  assert.ok(suggestions.length >= 3)
+  await act(async () => {
+    click(suggestions[0])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  assert.equal(container.querySelector('.dh-composer-input').value, suggestions[0].textContent)
 })

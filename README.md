@@ -47,20 +47,34 @@ every 8 s otherwise, and pauses while the page is hidden.
 
 ### Chat (default)
 
-The **Chat** tab is a direct conversation surface:
+The **Chat** tab is a full-height conversation surface: a history rail on the
+left and the transcript and composer on the right.
 
+- The history rail lists recent conversations (pinned first, then by last
+  activity) and has its own search. Selecting one loads it in place, without
+  leaving the Chat tab. The current conversation is remembered in
+  `localStorage`, so it survives a page reload. On narrow panels the rail
+  collapses behind a toggle in the chat header.
 - Type a message and press Enter (Shift+Enter inserts a newline). The first
   message starts a new Hermes session; later messages continue that session.
+  You can keep drafting while a turn runs; Send is replaced by Stop.
 - The first message can optionally set a working directory; empty uses the
   plugin's `defaultChatCwd`, otherwise the user home.
-- Replies stream from `hermes chat --format stream-json`. Text deltas appear as
-  they arrive, and an active tool call shows “Running `<tool>`…”. While a turn
-  runs, the composer is disabled and the turn can be cancelled.
+- Replies stream from `hermes chat --format stream-json`. Text deltas are
+  rendered as Markdown as they arrive, the streamed tool calls appear as
+  chips, and an active tool call shows “Running `<tool>`…”. The turn can be
+  stopped from the composer or the reply header.
+- Transcript messages render Markdown: headings, lists, tables, block quotes,
+  links, inline code and fenced code blocks (code blocks have their own copy
+  button). Each message also has a copy button.
 - When the first turn finishes, the new session opens automatically in the
-  Chat tab. **Open in sessions** switches to the session detail; session detail
-  has **Open in chat** to come back.
+  Chat tab and the finished reply stays visible while the transcript reloads.
+  **Open in sessions** switches to the session detail; session detail has
+  **Open in chat** to come back.
 - Tool output and reasoning are not streamed into the chat bubble; after the
   turn completes they are read from `state.db` and shown collapsed.
+- The composer stays enabled for drafting while a turn runs, and the chat
+  header exposes pin/unpin for the current conversation.
 
 Only one chat job runs at a time by default (`chatConcurrency: 1`) to protect
 this machine's memory. Additional requests queue.
