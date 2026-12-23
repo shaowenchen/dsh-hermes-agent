@@ -269,9 +269,9 @@ test('client bundle registers the Hermes sidebar entry, panel and matching dicti
   assert.equal(svg.props.strokeWidth, 3.15)
 })
 
-test('primary buttons follow the theme ink so dark mode keeps their labels readable', () => {
-  assert.match(clientSource, /\.dh-btn-primary\{[^}]*color:var\(--dsw-alias-label-primary-inverted,#fff\)/)
-  assert.match(clientSource, /\.dh-btn-primary:hover:not\(:disabled\)\{[^}]*color:var\(--dsw-alias-label-primary-inverted,#fff\)/)
+test('primary buttons use the host action colors so labels stay readable in both themes', () => {
+  assert.match(clientSource, /\.dh-btn-primary\{[^}]*background:var\(--dsw-alias-button-info-fill,#4d6bfe\)[^}]*color:var\(--dsw-alias-label-on-color,#fff\)/)
+  assert.match(clientSource, /\.dh-btn-primary:hover:not\(:disabled\)\{[^}]*background:var\(--dsw-alias-button-info-hover,#4d6bfe\)/)
 })
 
 test('panel shows the gateway, session cards, filters and one conversation transcript', async () => {
