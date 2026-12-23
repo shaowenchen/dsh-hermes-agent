@@ -246,8 +246,8 @@ async function renderPanel({ initialData, postHandler } = {}) {
 
 test('client bundle registers the Hermes sidebar entry, panel and matching dictionaries', () => {
   const { plugin, registration } = setup({ fetchImpl: async () => ({ ok: true, json: async () => payload() }) })
-  assert.equal(registration.id, 'dsh-hermes-plugin')
-  assert.equal(plugin.name, 'dsh-hermes-plugin')
+  assert.equal(registration.id, 'dsh-hermes-agent')
+  assert.equal(plugin.name, 'dsh-hermes-agent')
   assert.deepEqual(plugin.inject, ['slots', 'locale'])
   const host = makeHost()
   plugin.apply(host.ctx)
@@ -538,4 +538,294 @@ test('chat empty state offers prompt suggestions that fill the composer', async 
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
   assert.equal(container.querySelector('.dh-composer-input').value, suggestions[0].textContent)
+})
+
+test('chat composer sends with Enter and keeps Shift+Enter for a newline', async () => {
+  const initial = payload()
+  initial.sessions = []
+  initial.listInfo = { total: 0, hasMore: false, sourceLimited: false }
+  let sendCount = 0
+  const { container, posts } = await renderPanel({
+    initialData: initial,
+    postHandler: async (body, hostState) => {
+      if (body.op !== 'send') return undefined
+      sendCount += 1
+      const job = {
+        id: `job-${sendCount}`,
+        kind: 'chat',
+        status: 'running',
+        sessionId: null,
+        resultSessionId: null,
+        messagePreview: body.message,
+        queuedAt: Date.now(),
+        startedAt: Date.now(),
+        endedAt: null,
+        exitCode: null,
+        error: null,
+        output: null,
+        partialText: '',
+        activity: null,
+        durationMs: null,
+        usage: null,
+        tools: [],
+      }
+      hostState.data = { ...hostState.data, jobs: [job] }
+      return { ok: true, status: 200, json: async () => ({ ok: true, job, jobs: [job] }) }
+    },
+  })
+  const textarea = container.querySelector('.dh-chat .dh-composer-input')
+  await act(async () => {
+    setTextareaValue(textarea, 'enter message')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  const shiftEnter = new dom.window.KeyboardEvent('keydown', {
+    key: 'Enter',
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  })
+  await act(async () => {
+    textarea.dispatchEvent(shiftEnter)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  assert.equal(shiftEnter.defaultPrevented, false)
+  assert.equal(posts.filter((body) => body.op === 'send').length, 0)
+
+  const composing = new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  Object.defineProperty(composing, 'isComposing', { value: true })
+  await act(async () => {
+    textarea.dispatchEvent(composing)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  assert.equal(composing.defaultPrevented, false)
+  assert.equal(posts.filter((body) => body.op === 'send').length, 0)
+
+  const enter = new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  await act(async () => {
+    textarea.dispatchEvent(enter)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+  assert.equal(enter.defaultPrevented, true)
+  assert.ok(posts.some((body) => body.op === 'send' && body.message === 'enter message'))
+  assert.equal(dom.window.document.activeElement, textarea)
+})
+
+test('chat queues Enter follow-ups while a turn runs and sends them in order', async () => {
+  const sends = []
+  const { container, state } = await renderPanel({
+    initialData: payload(),
+    postHandler: async (body, hostState) => {
+      if (body.op !== 'send') return undefined
+      sends.push(body)
+      const followUp = sends.length > 1
+      const job = {
+        id: followUp ? `job-${sends.length}` : 'job-first',
+        kind: 'chat',
+        status: 'running',
+        sessionId: body.id ?? null,
+        resultSessionId: null,
+        messagePreview: body.message,
+        queuedAt: Date.now(),
+        startedAt: Date.now(),
+        endedAt: null,
+        exitCode: null,
+        error: null,
+        output: null,
+        partialText: followUp ? '' : 'first partial',
+        activity: null,
+        durationMs: null,
+        usage: null,
+        tools: [],
+      }
+      hostState.data = { ...hostState.data, jobs: [job] }
+      return { ok: true, status: 200, json: async () => ({ ok: true, job, jobs: [job] }) }
+    },
+  })
+  const alpha = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+    .find((item) => item.textContent.includes('Alpha'))
+  await act(async () => {
+    click(alpha)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+
+  const textarea = container.querySelector('.dh-chat .dh-composer-input')
+  await act(async () => {
+    setTextareaValue(textarea, 'first message')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  await act(async () => {
+    click(container.querySelector('.dh-chat .dh-composer .dh-btn-primary'))
+    await new Promise((resolve) => setTimeout(resolve, 80))
+  })
+  assert.equal(sends.length, 1)
+  assert.ok(container.querySelector('.dh-msg-streaming'))
+
+  await act(async () => {
+    setTextareaValue(textarea, 'second message')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  const enter = new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  await act(async () => {
+    textarea.dispatchEvent(enter)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+  assert.equal(sends.length, 1)
+  assert.match(container.querySelector('.dh-msg-queued')?.textContent || '', /second message/)
+  assert.equal(textarea.value, '')
+
+  await act(async () => {
+    setTextareaValue(textarea, 'third message')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  const enter2 = new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  await act(async () => {
+    textarea.dispatchEvent(enter2)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+  assert.equal(sends.length, 1)
+  assert.equal(container.querySelectorAll('.dh-msg-queued').length, 2)
+
+  state.data = {
+    ...state.data,
+    jobs: [{
+      ...state.data.jobs[0],
+      status: 'succeeded',
+      resultSessionId: 's1',
+      output: 'first done',
+      partialText: 'first done',
+      endedAt: Date.now(),
+      exitCode: 0,
+    }],
+  }
+  await act(async () => {
+    click(findButton(container, '刷新'))
+    await new Promise((resolve) => setTimeout(resolve, 180))
+  })
+  assert.equal(sends.length, 2)
+  assert.equal(sends[1].id, 's1')
+  assert.equal(sends[1].message, 'second message')
+  assert.match(container.querySelector('.dh-msg-queued')?.textContent || '', /third message/)
+
+  state.data = {
+    ...state.data,
+    jobs: [{
+      ...state.data.jobs[0],
+      status: 'succeeded',
+      resultSessionId: 's1',
+      output: 'second done',
+      partialText: 'second done',
+      endedAt: Date.now(),
+      exitCode: 0,
+    }],
+  }
+  await act(async () => {
+    click(findButton(container, '刷新'))
+    await new Promise((resolve) => setTimeout(resolve, 180))
+  })
+  assert.equal(sends.length, 3)
+  assert.equal(sends[2].id, 's1')
+  assert.equal(sends[2].message, 'third message')
+  assert.equal(container.querySelector('.dh-msg-queued'), null)
+})
+
+test('chat queues a follow-up for a new session and sends it once the session exists', async () => {
+  const initial = payload()
+  initial.sessions = []
+  initial.listInfo = { total: 0, hasMore: false, sourceLimited: false }
+  const sends = []
+  const { container, state } = await renderPanel({
+    initialData: initial,
+    postHandler: async (body, hostState) => {
+      if (body.op !== 'send') return undefined
+      sends.push(body)
+      const followUp = sends.length > 1
+      const job = {
+        id: followUp ? 'job-followup' : 'job-first',
+        kind: 'chat',
+        status: 'running',
+        sessionId: body.id ?? null,
+        resultSessionId: null,
+        messagePreview: body.message,
+        queuedAt: Date.now(),
+        startedAt: Date.now(),
+        endedAt: null,
+        exitCode: null,
+        error: null,
+        output: null,
+        partialText: followUp ? '' : 'Hel',
+        activity: null,
+        durationMs: null,
+        usage: null,
+        tools: [],
+      }
+      hostState.data = { ...hostState.data, jobs: [job] }
+      return { ok: true, status: 200, json: async () => ({ ok: true, job, jobs: [job] }) }
+    },
+  })
+
+  const textarea = container.querySelector('.dh-chat .dh-composer-input')
+  await act(async () => {
+    setTextareaValue(textarea, 'first message')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  await act(async () => {
+    click(container.querySelector('.dh-chat .dh-composer .dh-btn-primary'))
+    await new Promise((resolve) => setTimeout(resolve, 80))
+  })
+  assert.equal(sends.length, 1)
+  await act(async () => {
+    setTextareaValue(textarea, 'second message')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  const enter = new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  await act(async () => {
+    textarea.dispatchEvent(enter)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+  assert.equal(sends.length, 1)
+  assert.match(container.querySelector('.dh-msg-queued')?.textContent || '', /second message/)
+
+  const created = {
+    ...payload().sessions[0],
+    id: 's9',
+    title: 'Auto session',
+    source: 'oneshot',
+    preview: 'first message',
+    messageCount: 2,
+    pinned: false,
+    status: 'running',
+    lastActivityAt: Date.now(),
+  }
+  state.details.s9 = {
+    ok: true,
+    session: created,
+    hasMore: false,
+    messages: [
+      { id: 1, role: 'user', text: 'first message', truncated: false, toolCalls: [], reasoning: null, timestamp: Date.now() - 1000 },
+      { id: 2, role: 'assistant', text: 'Hello', truncated: false, toolCalls: [], reasoning: null, timestamp: Date.now() },
+    ],
+  }
+  state.data = {
+    ...state.data,
+    jobs: [{
+      ...state.data.jobs[0],
+      status: 'succeeded',
+      resultSessionId: 's9',
+      output: 'Hello',
+      partialText: 'Hello',
+      endedAt: Date.now(),
+      exitCode: 0,
+    }],
+    sessions: [created],
+    listInfo: { total: 1, hasMore: false, sourceLimited: false },
+  }
+  await act(async () => {
+    click(findButton(container, '刷新'))
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  })
+  assert.equal(sends.length, 2)
+  assert.equal(sends[1].id, 's9')
+  assert.equal(sends[1].message, 'second message')
+  assert.equal(container.querySelector('.dh-msg-queued'), null)
+  assert.equal(container.querySelector('.dh-chat-title').textContent, 'Auto session')
 })

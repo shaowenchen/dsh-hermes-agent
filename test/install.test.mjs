@@ -19,19 +19,19 @@ test('dsh plugin --profile <name> add installs the local bundle and activates it
   const run = (args) => execFileSync('dsh', args, { env, encoding: 'utf8', cwd: home })
 
   const addOut = run(['plugin', '--profile', 'hermes-test', 'add', `file:${source}`])
-  assert.match(addOut + '', /dsh-hermes-plugin|Done|Progress/i)
+  assert.match(addOut + '', /dsh-hermes-agent|Done|Progress/i)
 
   const profilePkg = JSON.parse(await readFile(join(home, 'profiles', 'hermes-test', 'package.json'), 'utf8'))
-  assert.ok(profilePkg.dependencies['dsh-hermes-plugin'], 'dependency recorded in profile package.json')
-  assert.ok(profilePkg.dsh.profile.bundles.includes('dsh-hermes-plugin'), 'bundle selected in profile bundles')
+  assert.ok(profilePkg.dependencies['dsh-hermes-agent'], 'dependency recorded in profile package.json')
+  assert.ok(profilePkg.dsh.profile.bundles.includes('dsh-hermes-agent'), 'bundle selected in profile bundles')
 
   const installed = JSON.parse(await readFile(
-    join(home, 'profiles', 'hermes-test', 'node_modules', 'dsh-hermes-plugin', 'package.json'),
+    join(home, 'profiles', 'hermes-test', 'node_modules', 'dsh-hermes-agent', 'package.json'),
     'utf8',
   ))
-  assert.equal(installed.name, 'dsh-hermes-plugin')
+  assert.equal(installed.name, 'dsh-hermes-agent')
 
   const dump = run(['--profile', 'hermes-test', '--dump-config'])
-  assert.match(dump, /- id: dsh-hermes-plugin/)
-  assert.match(dump, /name: dsh-hermes-plugin/)
+  assert.match(dump, /- id: dsh-hermes-agent/)
+  assert.match(dump, /name: dsh-hermes-agent/)
 })

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Offline companion for dsh-hermes-plugin. Reads the same Hermes state.db and
+ * Offline companion for dsh-hermes-agent. Reads the same Hermes state.db and
  * gateway state as the panel; mutations still go through the Hermes CLI.
  */
 

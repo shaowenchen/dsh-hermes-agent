@@ -1,4 +1,4 @@
-# dsh-hermes-plugin
+# dsh-hermes-agent
 
 Open **Hermes** in the DeepSeek Harness sidebar to inspect and manage the local
 Hermes Agent installation: gateway state and controls, conversations from
@@ -11,17 +11,17 @@ directly.
 Install from GitHub (default branch):
 
 ```sh
-dsh plugin --profile web add github:shaowenchen/dsh-hermes-plugin
+dsh plugin --profile web add github:shaowenchen/dsh-hermes-agent
 ```
 
 Or install a local checkout:
 
 ```sh
-dsh plugin --profile web add file:/path/to/dsh-hermes-plugin
+dsh plugin --profile web add file:/path/to/dsh-hermes-agent
 ```
 
 Restart `dsh web` afterwards. The package declares `dsh.bundle.patch`, so `dsh
-plugin` also adds `dsh-hermes-plugin` to the profile's `dsh.profile.bundles`.
+plugin` also adds `dsh-hermes-agent` to the profile's `dsh.profile.bundles`.
 
 Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (the Host reads Hermes'
 SQLite store through `node:sqlite`), a Hermes installation with `state.db`, and
@@ -31,13 +31,13 @@ buttons; without systemd the plugin falls back to `hermes gateway`.
 ### Upgrade
 
 ```sh
-dsh plugin --profile web update dsh-hermes-plugin
+dsh plugin --profile web update dsh-hermes-agent
 ```
 
 ### Uninstall
 
 ```sh
-dsh plugin --profile web remove dsh-hermes-plugin
+dsh plugin --profile web remove dsh-hermes-agent
 ```
 
 ## UI
@@ -57,13 +57,16 @@ left and the transcript and composer on the right.
   collapses behind a toggle in the chat header.
 - Type a message and press Enter (Shift+Enter inserts a newline). The first
   message starts a new Hermes session; later messages continue that session.
-  You can keep drafting while a turn runs; Send is replaced by Stop.
+  While a turn runs, Enter (or the **Queue** button) queues a follow-up; it is
+  sent when the running turn finishes, including follow-ups for a brand-new
+  session once that session has been created.
 - The first message can optionally set a working directory; empty uses the
   plugin's `defaultChatCwd`, otherwise the user home.
 - Replies stream from `hermes chat --format stream-json`. Text deltas are
   rendered as Markdown as they arrive, the streamed tool calls appear as
   chips, and an active tool call shows “Running `<tool>`…”. The turn can be
-  stopped from the composer or the reply header.
+  stopped from the composer or the reply header; queued follow-ups start after
+  the stop.
 - Transcript messages render Markdown: headings, lists, tables, block quotes,
   links, inline code and fenced code blocks (code blocks have their own copy
   button). Each message also has a copy button.
@@ -73,8 +76,8 @@ left and the transcript and composer on the right.
   **Open in chat** to come back.
 - Tool output and reasoning are not streamed into the chat bubble; after the
   turn completes they are read from `state.db` and shown collapsed.
-- The composer stays enabled for drafting while a turn runs, and the chat
-  header exposes pin/unpin for the current conversation.
+- The composer stays enabled while a turn runs, showing both Stop and Queue.
+  The chat header exposes pin/unpin for the current conversation.
 
 Only one chat job runs at a time by default (`chatConcurrency: 1`) to protect
 this machine's memory. Additional requests queue.
