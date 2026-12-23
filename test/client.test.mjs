@@ -262,6 +262,10 @@ test('client bundle registers the Hermes sidebar entry, panel and matching dicti
   assert.equal(sidebar.options.label(), 'Hermes')
   const icon = sidebar.component({ size: 16 })
   assert.equal(typeof icon.type, 'function')
+  const hermesIcon = icon.type({ size: 16 })
+  const svg = hermesIcon.type(hermesIcon.props)
+  assert.equal(svg.type, 'svg')
+  assert.equal(svg.props.strokeWidth, 3.15)
 })
 
 test('panel shows the gateway, session cards, filters and one conversation transcript', async () => {
