@@ -1,5 +1,7 @@
 # dsh-hermes-agent
 
+English | [简体中文](./README.zh-CN.md)
+
 Open **Hermes** in the DeepSeek Harness sidebar to inspect and manage the local
 Hermes Agent installation: gateway state and controls, conversations from
 `~/.hermes/state.db`, transcripts, and new or continued chats through the
@@ -251,3 +253,7 @@ installation into a temporary DSH home.
 | `cordis.patch.yml` | Bundle patch inserting the Host row |
 | `locale/{zh,en}.json` | Plugin manager title and description |
 | `icon.svg` | Plugin icon |
+
+## License
+
+[MIT](./LICENSE)
