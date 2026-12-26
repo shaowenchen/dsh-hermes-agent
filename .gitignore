@@ -4,3 +4,26 @@ node_modules/
 .env.*
 *.log
 *.tgz
+
+# ── Secrets / temporary / local-only files (2026-12-27) ──
+*.tmp
+*.bak
+*.orig
+tmp/
+.cache/
+coverage/
+.venv/
+__pycache__/
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.kdbx
+cookies*.json
+*session*.json
+wx_session*
+*.sqlite*
+*.db
+/dist/
+/build/
