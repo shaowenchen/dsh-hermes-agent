@@ -24,7 +24,7 @@ dsh plugin --profile web add file:/path/to/dsh-hermes-agent
 安装后重启 `dsh web`。该包声明了 `dsh.bundle.patch`，因此 `dsh plugin` 也会把
 `dsh-hermes-agent` 加入 profile 的 `dsh.profile.bundles`。
 
-依赖要求：dsh `>=0.3.0-rc.1 <0.4.0`，Node `>=22`（Host 通过 `node:sqlite`
+依赖要求：dsh `>=0.3.0-rc.1 <0.5.0`，Node `>=22`（Host 通过 `node:sqlite`
 读取 Hermes 的 SQLite 存储），已安装 Hermes 且存在 `state.db`，并具备 Hermes
 CLI。网关控制按钮需要 Linux systemd `--user`；没有 systemd 时，插件回退到
 `hermes gateway`。

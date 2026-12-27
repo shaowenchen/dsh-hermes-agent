@@ -25,7 +25,7 @@ dsh plugin --profile web add file:/path/to/dsh-hermes-agent
 Restart `dsh web` afterwards. The package declares `dsh.bundle.patch`, so `dsh
 plugin` also adds `dsh-hermes-agent` to the profile's `dsh.profile.bundles`.
 
-Requirements: dsh `>=0.3.0-rc.1 <0.4.0`, Node `>=22` (the Host reads Hermes'
+Requirements: dsh `>=0.3.0-rc.1 <0.5.0`, Node `>=22` (the Host reads Hermes'
 SQLite store through `node:sqlite`), a Hermes installation with `state.db`, and
 the Hermes CLI. Linux systemd `--user` is required for the gateway control
 buttons; without systemd the plugin falls back to `hermes gateway`.
