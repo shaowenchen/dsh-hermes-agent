@@ -599,8 +599,12 @@ test('action controls are icon-only with English hover labels and accessible nam
 })
 
 test('panel fills the visible width without horizontal gutters', () => {
-  assert.match(clientSource, /\.dh-page\{width:100%[^}]*margin:0[^}]*padding:24px 0 20px/)
+  assert.match(clientSource, /\.dh-root\{[^}]*display:flex;flex-direction:column/)
+  assert.match(clientSource, /\.dh-page\{flex:1[^}]*padding:0[^}]*gap:0[^}]*overflow:hidden/)
   assert.doesNotMatch(clientSource, /\.dh-page\{[^}]*max-width/)
+  assert.match(clientSource, /\.dh-header\{[^}]*border-bottom:1px solid/)
+  assert.match(clientSource, /\.dh-chat-layout\{[^}]*border:0[^}]*border-radius:0/)
+  assert.match(clientSource, /\.dh-list-page\{[^}]*padding:16px 16px 14px/)
   assert.match(clientSource, /\.dh-chat-transcript\{width:100%[^}]*margin:0/)
   assert.doesNotMatch(clientSource, /\.dh-chat-transcript\{[^}]*max-width/)
   assert.doesNotMatch(clientSource, /\.dh-chat \.dh-composer-wrap\{[^}]*max-width/)
