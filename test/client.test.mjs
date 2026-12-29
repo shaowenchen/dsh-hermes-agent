@@ -598,7 +598,7 @@ test('action controls are icon-only with English hover labels and accessible nam
   }
 })
 
-test('panel fills the visible width without horizontal gutters', () => {
+test('panel fills the area and the chat follows the DSH conversation layout', () => {
   assert.match(clientSource, /\.dh-root\{[^}]*display:flex;flex-direction:column/)
   assert.match(clientSource, /\.dh-page\{flex:1[^}]*padding:0[^}]*gap:0[^}]*overflow:hidden/)
   assert.doesNotMatch(clientSource, /\.dh-page\{[^}]*max-width/)
@@ -607,7 +607,12 @@ test('panel fills the visible width without horizontal gutters', () => {
   assert.match(clientSource, /\.dh-list-page\{[^}]*padding:16px 16px 14px/)
   assert.match(clientSource, /\.dh-chat-transcript\{width:100%[^}]*margin:0/)
   assert.doesNotMatch(clientSource, /\.dh-chat-transcript\{[^}]*max-width/)
-  assert.doesNotMatch(clientSource, /\.dh-chat \.dh-composer-wrap\{[^}]*max-width/)
+  assert.match(clientSource, /\.dh-chat-column\{[^}]*max-width:880px[^}]*margin:0 auto/)
+  assert.match(clientSource, /\.dh-chat \.dh-composer-wrap\{[^}]*max-width:944px[^}]*margin:0 auto/)
+  assert.match(clientSource, /\.dh-chat\[data-phase="hero"\] \.dh-composer-wrap\{[^}]*justify-content:center/)
+  assert.match(clientSource, /\.dh-composer\{[^}]*flex-direction:column/)
+  assert.match(clientSource, /\.dh-composer-row\{/)
+  assert.match(clientSource, /\.dh-composer \.dh-icon-btn\{[^}]*width:32px/)
   assert.match(clientSource, /\.dh-icon-btn:focus-visible\{[^}]*var\(--dsw-alias-brand-primary/)
   assert.ok(clientSource.includes('@container (max-width:900px)'))
   assert.ok(clientSource.includes('.dh-rail-toggle{display:inline-flex}'))
@@ -618,6 +623,10 @@ test('chat empty state offers prompt suggestions that fill the composer', async 
   initial.sessions = []
   initial.listInfo = { total: 0, hasMore: false, sourceLimited: false }
   const { container } = await renderPanel({ initialData: initial })
+  assert.equal(container.querySelector('.dh-chat').getAttribute('data-phase'), 'hero')
+  assert.ok(container.querySelector('.dh-composer-accessory .dh-cwd-input'))
+  assert.ok(container.querySelector('.dh-composer-row .dh-composer-send'))
+  assert.equal(container.querySelector('.dh-composer-hint'), null)
   const suggestions = container.querySelectorAll('.dh-suggestion')
   assert.ok(suggestions.length >= 3)
   await act(async () => {
