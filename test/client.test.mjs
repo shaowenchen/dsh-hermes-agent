@@ -203,8 +203,8 @@ function click(element) {
   element.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
 }
 
-function findButton(container, text) {
-  return [...container.querySelectorAll('button')].find((button) => button.textContent.includes(text))
+function findButton(container, label) {
+  return [...container.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === label)
 }
 
 async function renderPanel({ initialData, postHandler } = {}) {
@@ -270,8 +270,8 @@ test('client bundle registers the Hermes sidebar entry, panel and matching dicti
 })
 
 test('primary buttons use the host action colors so labels stay readable in both themes', () => {
-  assert.match(clientSource, /\.dh-btn-primary\{[^}]*background:var\(--dsw-alias-button-info-fill,#4d6bfe\)[^}]*color:var\(--dsw-alias-label-on-color,#fff\)/)
-  assert.match(clientSource, /\.dh-btn-primary:hover:not\(:disabled\)\{[^}]*background:var\(--dsw-alias-button-info-hover,#4d6bfe\)/)
+  assert.match(clientSource, /\.dh-icon-btn-primary\{[^}]*background:var\(--dsw-alias-button-info-fill,#4d6bfe\)[^}]*color:var\(--dsw-alias-label-on-color,#fff\)/)
+  assert.match(clientSource, /\.dh-icon-btn-primary:hover:not\(:disabled\)\{[^}]*background:var\(--dsw-alias-button-info-hover,#4d6bfe\)/)
 })
 
 test('panel shows the gateway, session cards, filters and one conversation transcript', async () => {
@@ -305,7 +305,7 @@ test('panel shows the gateway, session cards, filters and one conversation trans
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
 
-  const restart = findButton(container, '重启')
+  const restart = findButton(container, 'Restart gateway')
   assert.ok(restart, 'gateway restart button exists')
   await act(async () => {
     click(restart)
@@ -379,7 +379,7 @@ test('chat tab sends a message, shows streamed output, then opens the created se
     setTextareaValue(textarea, '你好 Hermes')
     await new Promise((resolve) => setTimeout(resolve, 10))
   })
-  const sendButton = container.querySelector('.dh-chat .dh-composer .dh-btn-primary')
+  const sendButton = container.querySelector('.dh-chat .dh-composer .dh-composer-send')
   assert.ok(sendButton && !sendButton.disabled)
   await act(async () => {
     click(sendButton)
@@ -427,7 +427,7 @@ test('chat tab sends a message, shows streamed output, then opens the created se
     sessions: [created],
     listInfo: { total: 1, hasMore: false, sourceLimited: false },
   }
-  const refresh = findButton(container, '刷新')
+  const refresh = findButton(container, 'Refresh')
   assert.ok(refresh, 'refresh button exists')
   await act(async () => {
     click(refresh)
@@ -522,8 +522,91 @@ test('chat transcript renders Markdown, code blocks and message actions', async 
   assert.equal(container.querySelector('.dh-md-code')?.textContent, '行内代码')
   assert.equal(container.querySelector('.dh-md-codeblock pre')?.textContent, 'console.log(1)')
   assert.equal(container.querySelectorAll('.dh-md-list li').length, 2)
-  assert.ok(container.querySelector('.dh-msg-copy'))
-  assert.ok(container.querySelector('.dh-md-copy'))
+  const messageCopy = container.querySelector('.dh-msg-copy')
+  assert.ok(messageCopy)
+  assert.equal(messageCopy.textContent, '')
+  assert.equal(messageCopy.getAttribute('aria-label'), 'Copy')
+  assert.equal(messageCopy.getAttribute('title'), 'Copy')
+  assert.ok(messageCopy.querySelector('svg'))
+  const codeCopy = container.querySelector('.dh-md-copy')
+  assert.ok(codeCopy)
+  assert.equal(codeCopy.textContent, '')
+  assert.equal(codeCopy.getAttribute('aria-label'), 'Copy')
+  assert.equal(codeCopy.getAttribute('title'), 'Copy')
+  assert.ok(codeCopy.querySelector('svg'))
+})
+
+test('action controls are icon-only with English hover labels and accessible names', async () => {
+  const { container } = await renderPanel()
+  for (const label of [
+    'Chat',
+    'Sessions',
+    'Refresh',
+    'New chat',
+    'New conversation',
+    'All conversations',
+  ]) {
+    const button = container.querySelector(`button[aria-label="${label}"]`)
+    assert.ok(button, `${label} action exists`)
+    assert.equal(button.textContent.trim(), '', `${label} action has no visible text`)
+    assert.equal(button.getAttribute('title'), label, `${label} exposes a hover tooltip`)
+    assert.equal(button.getAttribute('type'), 'button')
+    assert.ok(button.querySelector('svg'), `${label} action renders an icon`)
+  }
+
+  for (const button of container.querySelectorAll('.dh-icon-btn')) {
+    assert.match(button.getAttribute('aria-label'), /^[\x20-\x7E]+$/, 'icon button has an English label')
+    assert.equal(button.getAttribute('title'), button.getAttribute('aria-label'))
+    assert.equal(button.textContent.trim(), '')
+    assert.ok(button.querySelector('svg'))
+  }
+
+  await act(async () => {
+    click(container.querySelector('button[aria-label="Sessions"]'))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  })
+  for (const label of ['Start gateway', 'Stop gateway', 'Restart gateway']) {
+    const button = container.querySelector(`button[aria-label="${label}"]`)
+    assert.ok(button, `${label} action exists`)
+    assert.equal(button.textContent.trim(), '', `${label} action has no visible text`)
+    assert.equal(button.getAttribute('title'), label)
+    assert.ok(button.querySelector('svg'))
+  }
+  assert.ok(container.querySelector('.dh-session'))
+  await act(async () => {
+    click(container.querySelector('.dh-session'))
+    await new Promise((resolve) => setTimeout(resolve, 40))
+  })
+  for (const label of ['Back to list', 'Open in chat', 'Unpin', 'Rename', 'Delete', 'Send']) {
+    const button = container.querySelector(`button[aria-label="${label}"]`)
+    assert.ok(button, `${label} action exists in the conversation view`)
+    assert.equal(button.textContent.trim(), '', `${label} action has no visible text`)
+    assert.equal(button.getAttribute('title'), label)
+    assert.ok(button.querySelector('svg'))
+  }
+
+  await act(async () => {
+    click(container.querySelector('button[aria-label="Rename"]'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  for (const label of ['Save', 'Cancel']) {
+    const button = container.querySelector(`button[aria-label="${label}"]`)
+    assert.ok(button, `${label} action exists in the rename row`)
+    assert.equal(button.textContent.trim(), '')
+    assert.equal(button.getAttribute('title'), label)
+    assert.ok(button.querySelector('svg'))
+  }
+})
+
+test('panel fills the visible width without horizontal gutters', () => {
+  assert.match(clientSource, /\.dh-page\{width:100%[^}]*margin:0[^}]*padding:24px 0 20px/)
+  assert.doesNotMatch(clientSource, /\.dh-page\{[^}]*max-width/)
+  assert.match(clientSource, /\.dh-chat-transcript\{width:100%[^}]*margin:0/)
+  assert.doesNotMatch(clientSource, /\.dh-chat-transcript\{[^}]*max-width/)
+  assert.doesNotMatch(clientSource, /\.dh-chat \.dh-composer-wrap\{[^}]*max-width/)
+  assert.match(clientSource, /\.dh-icon-btn:focus-visible\{[^}]*var\(--dsw-alias-brand-primary/)
+  assert.ok(clientSource.includes('@container (max-width:900px)'))
+  assert.ok(clientSource.includes('.dh-rail-toggle{display:inline-flex}'))
 })
 
 test('chat empty state offers prompt suggestions that fill the composer', async () => {
@@ -654,7 +737,7 @@ test('chat queues Enter follow-ups while a turn runs and sends them in order', a
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
   await act(async () => {
-    click(container.querySelector('.dh-chat .dh-composer .dh-btn-primary'))
+    click(container.querySelector('.dh-chat .dh-composer .dh-composer-send'))
     await new Promise((resolve) => setTimeout(resolve, 80))
   })
   assert.equal(sends.length, 1)
@@ -698,7 +781,7 @@ test('chat queues Enter follow-ups while a turn runs and sends them in order', a
     }],
   }
   await act(async () => {
-    click(findButton(container, '刷新'))
+    click(findButton(container, 'Refresh'))
     await new Promise((resolve) => setTimeout(resolve, 180))
   })
   assert.equal(sends.length, 2)
@@ -719,7 +802,7 @@ test('chat queues Enter follow-ups while a turn runs and sends them in order', a
     }],
   }
   await act(async () => {
-    click(findButton(container, '刷新'))
+    click(findButton(container, 'Refresh'))
     await new Promise((resolve) => setTimeout(resolve, 180))
   })
   assert.equal(sends.length, 3)
@@ -769,7 +852,7 @@ test('chat queues a follow-up for a new session and sends it once the session ex
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
   await act(async () => {
-    click(container.querySelector('.dh-chat .dh-composer .dh-btn-primary'))
+    click(container.querySelector('.dh-chat .dh-composer .dh-composer-send'))
     await new Promise((resolve) => setTimeout(resolve, 80))
   })
   assert.equal(sends.length, 1)
@@ -820,7 +903,7 @@ test('chat queues a follow-up for a new session and sends it once the session ex
     listInfo: { total: 1, hasMore: false, sourceLimited: false },
   }
   await act(async () => {
-    click(findButton(container, '刷新'))
+    click(findButton(container, 'Refresh'))
     await new Promise((resolve) => setTimeout(resolve, 200))
   })
   assert.equal(sends.length, 2)
