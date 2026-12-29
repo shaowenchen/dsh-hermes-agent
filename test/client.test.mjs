@@ -107,7 +107,10 @@ function payload() {
       totalToolCalls: 3,
       tokens: { input: 1000, output: 200, cacheRead: 100, cacheWrite: 0, total: 1200 },
       costUsd: 0.02,
-      sources: [],
+      sources: [
+        { source: 'weixin', sessions: 1, running: 1 },
+        { source: 'cron', sessions: 1, running: 0 },
+      ],
       models: [{ model: 'deepseek-v4.1-flash', sessions: 2, input: 1000, output: 200, total: 1200 }],
     },
     listInfo: { total: 2, hasMore: false, sourceLimited: false },
@@ -274,7 +277,7 @@ test('primary buttons use the host action colors so labels stay readable in both
   assert.match(clientSource, /\.dh-icon-btn-primary:hover:not\(:disabled\)\{[^}]*background:var\(--dsw-alias-button-info-hover,#4d6bfe\)/)
 })
 
-test('panel shows the gateway, session cards, filters and one conversation transcript', async () => {
+test('panel shows gateway stats and opens a conversation summary', async () => {
   const { container, posts } = await renderPanel()
   assert.ok(container.querySelector('.dh-chat'), 'chat tab is the default view')
   assert.match(container.textContent, /直接和 Hermes 对话/)
@@ -285,25 +288,15 @@ test('panel shows the gateway, session cards, filters and one conversation trans
     await new Promise((resolve) => setTimeout(resolve, 30))
   })
   assert.equal(container.querySelector('.dh-chat'), null)
+  assert.ok(container.querySelector('.dh-stats-page'))
   const text = container.textContent
-  assert.match(text, /Hermes/)
   assert.match(text, /运行中/)
   assert.match(text, /weixin · connected/)
-  assert.match(text, /Alpha/)
-  assert.match(text, /Beta/)
-  assert.equal(container.querySelectorAll('.dh-session').length, 2)
-
-  const search = container.querySelector('.dh-search')
-  await act(async () => {
-    setInputValue(search, 'beta')
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  })
-  assert.equal(container.querySelectorAll('.dh-session').length, 1)
-  assert.match(container.querySelector('.dh-session-title').textContent, /Beta/)
-  await act(async () => {
-    setInputValue(search, '')
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  })
+  assert.match(text, /Token 用量/)
+  assert.match(text, /会话来源/)
+  assert.match(text, /模型用量/)
+  assert.match(text, /deepseek-v4.1-flash/)
+  assert.equal(container.querySelectorAll('.dh-session').length, 0)
 
   const restart = findButton(container, 'Restart gateway')
   assert.ok(restart, 'gateway restart button exists')
@@ -313,10 +306,22 @@ test('panel shows the gateway, session cards, filters and one conversation trans
   })
   assert.ok(posts.some((body) => body.op === 'gateway' && body.gatewayAction === 'restart'))
 
-  const firstSession = container.querySelector('.dh-session')
   await act(async () => {
-    click(firstSession)
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    click(container.querySelector('button[aria-label="Chat"]'))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  })
+  const alpha = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+    .find((item) => item.textContent.includes('Alpha'))
+  assert.ok(alpha)
+  await act(async () => {
+    click(alpha)
+    await new Promise((resolve) => setTimeout(resolve, 70))
+  })
+  const details = findButton(container, 'Open in sessions')
+  assert.ok(details, 'chat view exposes conversation details')
+  await act(async () => {
+    click(details)
+    await new Promise((resolve) => setTimeout(resolve, 60))
   })
   assert.ok(posts.some((body) => body.op === 'session' && body.id === 's1'))
   assert.equal(container.querySelector('.dh-detail-title').textContent, 'Alpha')
@@ -325,6 +330,77 @@ test('panel shows the gateway, session cards, filters and one conversation trans
   assert.match(container.textContent, /tool output/)
   assert.match(container.textContent, /调用工具：terminal/)
   assert.match(container.textContent, /思考过程/)
+})
+
+test('stats tab shows source and model statistics', async () => {
+  const { container } = await renderPanel()
+  await act(async () => {
+    click(container.querySelector('button[aria-label="Stats"]'))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  })
+  assert.ok(container.querySelector('.dh-stats-page'))
+  assert.equal(container.querySelectorAll('.dh-session').length, 0)
+  const text = container.textContent
+  assert.match(text, /会话来源/)
+  assert.match(text, /模型用量/)
+  assert.match(text, /weixin/)
+  assert.match(text, /deepseek-v4.1-flash/)
+  assert.ok(container.querySelectorAll('.dh-stat-track').length >= 2)
+})
+
+test('rail context menu exposes conversation actions', async () => {
+  const { container, posts } = await renderPanel()
+  const originalPrompt = dom.window.prompt
+  dom.window.prompt = () => 'Beta renamed'
+  try {
+    const openMenu = async (title) => {
+      const item = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+        .find((entry) => entry.textContent.includes(title))
+      assert.ok(item)
+      await act(async () => {
+        item.dispatchEvent(new dom.window.MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 120,
+          clientY: 160,
+        }))
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      })
+      const menu = container.querySelector('.dh-context-menu')
+      assert.ok(menu)
+      assert.equal(menu.getAttribute('role'), 'menu')
+      return menu
+    }
+    const menuButton = (menu, text) => [...menu.querySelectorAll('button')]
+      .find((button) => button.textContent.trim() === text)
+
+    let menu = await openMenu('Beta')
+    for (const text of ['在对话中打开', '详情', '置顶', '重命名', '删除']) {
+      assert.ok(menuButton(menu, text), `menu has ${text}`)
+    }
+    await act(async () => {
+      click(menuButton(menu, '置顶'))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    assert.ok(posts.some((body) => body.op === 'pin' && body.id === 's2' && body.pinned === true))
+    assert.equal(container.querySelector('.dh-context-menu'), null)
+
+    menu = await openMenu('Beta')
+    await act(async () => {
+      click(menuButton(menu, '重命名'))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    assert.ok(posts.some((body) => body.op === 'rename' && body.id === 's2' && body.title === 'Beta renamed'))
+
+    menu = await openMenu('Beta')
+    await act(async () => {
+      click(menuButton(menu, '删除'))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    assert.ok(posts.some((body) => body.op === 'delete' && body.id === 's2'))
+  } finally {
+    dom.window.prompt = originalPrompt
+  }
 })
 
 test('chat tab sends a message, shows streamed output, then opens the created session', async () => {
@@ -544,11 +620,10 @@ test('action controls are icon-only with English hover labels and accessible nam
   const { container } = await renderPanel()
   for (const label of [
     'Chat',
-    'Sessions',
+    'Stats',
     'Refresh',
     'New chat',
     'New conversation',
-    'All conversations',
   ]) {
     const button = container.querySelector(`button[aria-label="${label}"]`)
     assert.ok(button, `${label} action exists`)
@@ -566,7 +641,7 @@ test('action controls are icon-only with English hover labels and accessible nam
   }
 
   await act(async () => {
-    click(container.querySelector('button[aria-label="Sessions"]'))
+    click(container.querySelector('button[aria-label="Stats"]'))
     await new Promise((resolve) => setTimeout(resolve, 30))
   })
   for (const label of ['Start gateway', 'Stop gateway', 'Restart gateway']) {
@@ -576,10 +651,22 @@ test('action controls are icon-only with English hover labels and accessible nam
     assert.equal(button.getAttribute('title'), label)
     assert.ok(button.querySelector('svg'))
   }
-  assert.ok(container.querySelector('.dh-session'))
   await act(async () => {
-    click(container.querySelector('.dh-session'))
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    click(container.querySelector('button[aria-label="Chat"]'))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  })
+  const alpha = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+    .find((item) => item.textContent.includes('Alpha'))
+  assert.ok(alpha)
+  await act(async () => {
+    click(alpha)
+    await new Promise((resolve) => setTimeout(resolve, 70))
+  })
+  const details = container.querySelector('button[aria-label="Open in sessions"]')
+  assert.ok(details)
+  await act(async () => {
+    click(details)
+    await new Promise((resolve) => setTimeout(resolve, 60))
   })
   for (const label of ['Back to list', 'Open in chat', 'Unpin', 'Rename', 'Delete', 'Send']) {
     const button = container.querySelector(`button[aria-label="${label}"]`)
@@ -629,7 +716,7 @@ test('chat empty state offers prompt suggestions that fill the composer', async 
   initial.listInfo = { total: 0, hasMore: false, sourceLimited: false }
   const { container } = await renderPanel({ initialData: initial })
   assert.equal(container.querySelector('.dh-chat').getAttribute('data-phase'), 'hero')
-  assert.ok(container.querySelector('.dh-composer-accessory .dh-cwd-input'))
+  assert.ok(container.querySelector('.dh-composer-workspace .dh-cwd-input'))
   assert.ok(container.querySelector('.dh-composer-row .dh-composer-send'))
   assert.equal(container.querySelector('.dh-composer-hint'), null)
   const suggestions = container.querySelectorAll('.dh-suggestion')
