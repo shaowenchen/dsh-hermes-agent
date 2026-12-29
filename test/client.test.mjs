@@ -377,7 +377,7 @@ test('rail context menu exposes conversation actions', async () => {
     let menu = await openMenu('Beta')
     assert.deepEqual(
       [...menu.querySelectorAll('button')].map((button) => button.textContent.trim()),
-      ['置顶', '重命名', '删除'],
+      ['置顶', '重命名', '归档', '删除'],
     )
     await act(async () => {
       click(menuButton(menu, '置顶'))
@@ -395,6 +395,13 @@ test('rail context menu exposes conversation actions', async () => {
 
     menu = await openMenu('Beta')
     await act(async () => {
+      click(menuButton(menu, '归档'))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    assert.ok(posts.some((body) => body.op === 'archive' && body.id === 's2' && body.archived === true))
+
+    menu = await openMenu('Beta')
+    await act(async () => {
       click(menuButton(menu, '删除'))
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
@@ -402,6 +409,40 @@ test('rail context menu exposes conversation actions', async () => {
   } finally {
     dom.window.prompt = originalPrompt
   }
+})
+
+test('rail can show archived sessions and unarchive them', async () => {
+  const initial = payload()
+  initial.sessions[1].archived = true
+  const { container, posts } = await renderPanel({ initialData: initial })
+  const hasBeta = () => [...container.querySelectorAll('.dh-rail-item')]
+    .some((item) => item.textContent.includes('Beta'))
+  assert.equal(hasBeta(), false)
+  const toggle = container.querySelector('button[aria-label="Show archived"]')
+  assert.ok(toggle)
+  await act(async () => {
+    click(toggle)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  assert.equal(hasBeta(), true)
+  const beta = [...container.querySelectorAll('.dh-rail-item')]
+    .find((item) => item.textContent.includes('Beta'))
+  assert.equal(beta.getAttribute('data-archived'), 'true')
+  await act(async () => {
+    beta.dispatchEvent(new dom.window.MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: 100, clientY: 120,
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+  const menu = container.querySelector('.dh-context-menu')
+  const unarchive = [...menu.querySelectorAll('button')]
+    .find((button) => button.textContent.trim() === '取消归档')
+  assert.ok(unarchive)
+  await act(async () => {
+    click(unarchive)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  assert.ok(posts.some((body) => body.op === 'archive' && body.id === 's2' && body.archived === false))
 })
 
 test('chat tab sends a message, shows streamed output, then opens the created session', async () => {

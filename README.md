@@ -150,7 +150,7 @@ The gateway is independent from DSH; restarting it does not restart DSH.
 The Host registers the model-facing `hermes_manage` tool:
 
 ```
-action: status | list | read | send | job | cancel | gateway | rename | pin | delete
+action: status | list | read | send | job | cancel | gateway | rename | pin | archive | delete
   status                    gateway state + session/token overview
   list                      query, source, status, archived, limit
   read                      id, limit, before
@@ -159,6 +159,7 @@ action: status | list | read | send | job | cancel | gateway | rename | pin | de
   gateway                   gatewayAction: start | stop | restart
   rename                    id, title
   pin                       id, pinned
+  archive                   id, archived (default true)
   delete                    id, confirm: true
 ```
 
@@ -180,6 +181,7 @@ The Host registers an authenticated exact Fetch route on the `/api` channel:
   - `{ op: "gateway", gatewayAction }`
   - `{ op: "rename", id, title }`
   - `{ op: "pin", id, pinned }`
+  - `{ op: "archive", id, archived? }`
   - `{ op: "delete", id }`
 
 Errors return HTTP 400 with `{ ok: false, error }`.
@@ -215,8 +217,10 @@ The bundle row can be configured in the profile patch:
 
 ## Data model and limits
 
-- `state.db` is opened read-only. Renames, pins and deletes use `hermes sessions
-  rename|pin|unpin|delete` so Hermes' own checks run.
+- `state.db` is read for session lists and transcripts. Renames, pins and deletes
+  use `hermes sessions rename|pin|unpin|delete` so Hermes' own checks run;
+  archive and unarchive update the session's `archived` flag and its compression
+  lineage directly in `state.db`.
 - Transcripts use `messages.active = 1`; compacted/hidden rows are not shown.
 - Message text is truncated to 6,000 characters and reasoning to 2,500
   characters in the API payload.

@@ -133,7 +133,7 @@ dsh plugin --profile web remove dsh-hermes-agent
 Host 注册了面向模型的 `hermes_manage` 工具：
 
 ```
-action: status | list | read | send | job | cancel | gateway | rename | pin | delete
+action: status | list | read | send | job | cancel | gateway | rename | pin | archive | delete
   status                    gateway state + session/token overview
   list                      query, source, status, archived, limit
   read                      id, limit, before
@@ -142,6 +142,7 @@ action: status | list | read | send | job | cancel | gateway | rename | pin | de
   gateway                   gatewayAction: start | stop | restart
   rename                    id, title
   pin                       id, pinned
+  archive                   id, archived (default true)
   delete                    id, confirm: true
 ```
 
@@ -162,6 +163,7 @@ Host 在 `/api` 通道上注册了一个需要认证的精确 Fetch 路由：
   - `{ op: "gateway", gatewayAction }`
   - `{ op: "rename", id, title }`
   - `{ op: "pin", id, pinned }`
+  - `{ op: "archive", id, archived? }`
   - `{ op: "delete", id }`
 
 出错时返回 HTTP 400 和 `{ ok: false, error }`。
@@ -195,8 +197,9 @@ dsh-hermes gateway [status|start|stop|restart] [--json]
 
 ## 数据模型与限制
 
-- `state.db` 以只读方式打开。重命名、置顶和删除通过 `hermes sessions
-  rename|pin|unpin|delete` 执行，以便 Hermes 自身的校验生效。
+- `state.db` 用于读取会话列表和对话记录。重命名、置顶和删除通过 `hermes sessions
+  rename|pin|unpin|delete` 执行，以便 Hermes 自身的校验生效；归档/取消归档会直接更新
+  `state.db` 中该会话及其压缩链的 `archived` 标志。
 - 对话记录使用 `messages.active = 1`；已压缩/隐藏的行不会显示。
 - API 返回内容中，消息文本截断到 6,000 个字符，思考过程截断到 2,500 个字符。
 - 会话列表最多读取 2,000 行，默认返回最多 200 条（通过 API 最多可返回 2,000 条）。
