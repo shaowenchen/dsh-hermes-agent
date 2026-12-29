@@ -273,6 +273,11 @@ process.exit(0)
     assert.equal(resumeDone.resultSessionId, 's1')
     assert.equal(resumeDone.output, 'ok:resume this')
 
+    await assert.rejects(
+      () => store.sendMessage({ sessionId: 's2', message: 'continue cron session' }),
+      /cron sessions are read-only/,
+    )
+
     const calls = (await readFile(logPath, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
     const hermesCalls = calls.filter((call) => call.exe === 'hermes')
     assert.ok(hermesCalls.some((call) => call.args[0] === 'sessions' && call.args[1] === 'rename'))
