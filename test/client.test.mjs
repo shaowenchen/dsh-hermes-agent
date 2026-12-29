@@ -375,9 +375,10 @@ test('rail context menu exposes conversation actions', async () => {
       .find((button) => button.textContent.trim() === text)
 
     let menu = await openMenu('Beta')
-    for (const text of ['在对话中打开', '详情', '置顶', '重命名', '删除']) {
-      assert.ok(menuButton(menu, text), `menu has ${text}`)
-    }
+    assert.deepEqual(
+      [...menu.querySelectorAll('button')].map((button) => button.textContent.trim()),
+      ['置顶', '重命名', '删除'],
+    )
     await act(async () => {
       click(menuButton(menu, '置顶'))
       await new Promise((resolve) => setTimeout(resolve, 20))
