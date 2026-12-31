@@ -533,6 +533,7 @@ test('chat tab lists recent conversations in a rail and switches transcript with
   assert.equal(railItems.length, 2)
   assert.match(container.querySelector('.dh-rail').textContent, /Alpha/)
   assert.match(container.querySelector('.dh-rail').textContent, /Beta/)
+  assert.deepEqual([...container.querySelectorAll('.dh-rail-status')].map((badge) => badge.textContent.trim()), ['进行中', '已结束'])
 
   const search = container.querySelector('.dh-rail-search')
   await act(async () => {
