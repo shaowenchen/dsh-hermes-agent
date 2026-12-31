@@ -415,6 +415,81 @@ test('rail context menu exposes conversation actions', async () => {
   }
 })
 
+test('rail supports selecting and batch deleting conversations', async () => {
+  const { container, posts } = await renderPanel({
+    postHandler: async (body, hostState) => {
+      if (body.op !== 'deleteMany') return undefined
+      const ids = new Set(body.ids)
+      hostState.data = {
+        ...hostState.data,
+        sessions: hostState.data.sessions.filter((session) => !ids.has(session.id)),
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          ids: body.ids,
+          deleted: body.ids.map((id) => ({ id, output: 'done' })),
+          failed: [],
+        }),
+      }
+    },
+  })
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30))
+  const selectToggle = findButton(container, 'Select conversations')
+  assert.ok(selectToggle)
+  await act(async () => {
+    click(selectToggle)
+    await wait()
+  })
+  assert.ok(container.querySelector('.dh-rail-selectbar'))
+  assert.equal(container.querySelector('.dh-rail-selectcount').textContent.trim(), '已选 0 项')
+  assert.equal(container.querySelector('.dh-rail-delete-btn').disabled, true)
+
+  let items = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+  assert.equal(items.length, 2)
+  await act(async () => {
+    click(items[0])
+    await wait()
+  })
+  assert.equal(container.querySelector('.dh-rail-selectcount').textContent.trim(), '已选 1 项')
+  assert.equal(container.querySelector('.dh-rail-item[data-selected="true"]')?.textContent.includes('Alpha'), true)
+  assert.equal(container.querySelector('.dh-rail-delete-btn').disabled, false)
+  assert.equal(posts.some((body) => body.op === 'session'), false)
+
+  await act(async () => {
+    click(container.querySelector('.dh-rail-selectall'))
+    await wait()
+  })
+  assert.equal(container.querySelector('.dh-rail-selectcount').textContent.trim(), '已选 2 项')
+  await act(async () => {
+    click(container.querySelector('.dh-rail-selectall'))
+    await wait()
+  })
+  assert.equal(container.querySelector('.dh-rail-selectcount').textContent.trim(), '已选 0 项')
+
+  items = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+  await act(async () => {
+    click(items[0])
+    await wait()
+  })
+  await act(async () => {
+    click(container.querySelector('.dh-rail-delete-btn'))
+    await wait()
+  })
+  assert.ok(posts.some((body) => body.op === 'deleteMany'
+    && Array.isArray(body.ids)
+    && body.ids.length === 1
+    && body.ids[0] === 's1'))
+  assert.equal(posts.some((body) => body.op === 'delete'), false)
+  assert.equal(container.querySelector('.dh-rail-selectbar'), null)
+  assert.equal(container.querySelector('.dh-rail-item[data-selected="true"]'), null)
+  items = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+  assert.equal(items.length, 1)
+  assert.match(items[0].textContent, /Beta/)
+})
+
 test('chat tab sends a message, shows streamed output, then opens the created session', async () => {
   const initial = payload()
   initial.sessions = []

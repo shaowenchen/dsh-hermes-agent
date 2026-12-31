@@ -134,7 +134,11 @@ test('store reads a Hermes DB, controls the gateway and runs chat jobs', async (
 const LOG = ${JSON.stringify(logPath)}
 const args = process.argv.slice(2)
 appendFileSync(LOG, JSON.stringify({ exe: 'hermes', args, cwd: process.cwd() }) + '\\n')
-if (args[0] === 'sessions') { console.log('done'); process.exit(0) }
+if (args[0] === 'sessions') {
+  if (args[1] === 'delete' && args.includes('missing')) { console.error('session not found'); process.exit(1) }
+  console.log('done')
+  process.exit(0)
+}
 if (args[0] === 'chat') {
   const qi = args.indexOf('--query-file')
   const text = readFileSync(args[qi + 1], 'utf8')
@@ -243,6 +247,13 @@ process.exit(0)
     const restoredList = await store.snapshot({ archived: 'include' })
     assert.equal(restoredList.sessions.find((session) => session.id === 's1').archived, false)
     await store.deleteSession('s1')
+    const batchDeleted = await store.deleteSessions(['s4', 's4', 'missing'])
+    assert.deepEqual(batchDeleted.ids, ['s4', 'missing'])
+    assert.deepEqual(batchDeleted.deleted.map((entry) => entry.id), ['s4'])
+    assert.equal(batchDeleted.failed.length, 1)
+    assert.equal(batchDeleted.failed[0].id, 'missing')
+    await assert.rejects(() => store.deleteSessions([]), /at least one session id is required/)
+    await assert.rejects(() => store.deleteSessions(['']), /each session id must be a non-empty string/)
 
     const gateway = await store.gatewayAction('restart')
     assert.equal(gateway.provider, 'systemd')

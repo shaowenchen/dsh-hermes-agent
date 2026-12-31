@@ -144,11 +144,11 @@ action: status | list | read | send | job | cancel | gateway | rename | pin | ar
   rename                    id, title
   pin                       id, pinned
   archive                   id, archived (default true)
-  delete                    id, confirm: true
+  delete                    id 或 ids，confirm: true
 ```
 
 `send` 是异步的：它返回一个 job ID，可调用 `job` 轮询。删除必须显式传入
-`confirm: true`。
+`confirm: true`；传入 `ids` 可一次删除多个会话。
 
 ## HTTP API
 
@@ -166,6 +166,7 @@ Host 在 `/api` 通道上注册了一个需要认证的精确 Fetch 路由：
   - `{ op: "pin", id, pinned }`
   - `{ op: "archive", id, archived? }`
   - `{ op: "delete", id }`
+  - `{ op: "deleteMany", ids }`
 
 出错时返回 HTTP 400 和 `{ ok: false, error }`。
 

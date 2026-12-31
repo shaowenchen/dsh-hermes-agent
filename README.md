@@ -162,11 +162,11 @@ action: status | list | read | send | job | cancel | gateway | rename | pin | ar
   rename                    id, title
   pin                       id, pinned
   archive                   id, archived (default true)
-  delete                    id, confirm: true
+  delete                    id or ids, confirm: true
 ```
 
 `send` is asynchronous: it returns a job id; use `job` to poll. Delete requires
-an explicit `confirm: true`.
+an explicit `confirm: true`; pass `ids` to delete several sessions in one call.
 
 ## HTTP API
 
@@ -185,6 +185,7 @@ The Host registers an authenticated exact Fetch route on the `/api` channel:
   - `{ op: "pin", id, pinned }`
   - `{ op: "archive", id, archived? }`
   - `{ op: "delete", id }`
+  - `{ op: "deleteMany", ids }`
 
 Errors return HTTP 400 with `{ ok: false, error }`.
 
