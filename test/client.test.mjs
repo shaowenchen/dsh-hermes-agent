@@ -266,10 +266,14 @@ test('client bundle registers the Hermes sidebar entry, panel and matching dicti
   assert.equal(sidebar.options.label(), 'Hermes')
   const icon = sidebar.component({ size: 16 })
   assert.equal(typeof icon.type, 'function')
-  const hermesIcon = icon.type({ size: 16 })
-  const svg = hermesIcon.type(hermesIcon.props)
+  const svg = icon.type({ size: 16 })
   assert.equal(svg.type, 'svg')
-  assert.equal(svg.props.strokeWidth, 3.15)
+  assert.equal(svg.props.width, 16)
+  assert.equal(svg.props.height, 16)
+  assert.equal(svg.props.strokeWidth, 2.8)
+  assert.equal(svg.props.style.display, 'block')
+  assert.ok(svg.props.children.length >= 4)
+  assert.equal(icon.type({ size: 0 }).props.width, 16)
 })
 
 test('primary buttons use the host action colors so labels stay readable in both themes', () => {

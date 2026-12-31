@@ -15,10 +15,11 @@ Hermes CLI 新建或继续聊天。面板默认打开 **Chat** 标签页，可�
 dsh plugin --profile web add github:shaowenchen/dsh-hermes-agent
 ```
 
-或者安装本地 checkout：
+本地 `link:` / `file:` 安装已废弃。请在本地 checkout 中开发并推送到 GitHub 后，
+运行下面的升级命令，让 profile 从 GitHub 源安装：
 
 ```sh
-dsh plugin --profile web add file:/path/to/dsh-hermes-agent
+dsh plugin --profile web update dsh-hermes-agent
 ```
 
 安装后重启 `dsh web`。该包声明了 `dsh.bundle.patch`，因此 `dsh plugin` 也会把

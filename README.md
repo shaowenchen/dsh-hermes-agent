@@ -16,10 +16,12 @@ Install from GitHub (default branch):
 dsh plugin --profile web add github:shaowenchen/dsh-hermes-agent
 ```
 
-Or install a local checkout:
+Local `link:` / `file:` installs are deprecated. Develop from a checkout, push
+the changes to GitHub, then run the upgrade command below so the profile
+installs the GitHub source:
 
 ```sh
-dsh plugin --profile web add file:/path/to/dsh-hermes-agent
+dsh plugin --profile web update dsh-hermes-agent
 ```
 
 Restart `dsh web` afterwards. The package declares `dsh.bundle.patch`, so `dsh
