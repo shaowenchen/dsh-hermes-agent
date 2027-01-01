@@ -436,6 +436,31 @@ test('rail context menu exposes conversation actions', async () => {
   }
 })
 
+test('rail exposes a touch actions button that opens and dismisses the menu', async () => {
+  const { container } = await renderPanel()
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 20))
+  const moreButtons = [...container.querySelectorAll('.dh-rail-more-btn')]
+  assert.equal(moreButtons.length, 2)
+  const more = moreButtons[0]
+  assert.equal(more.getAttribute('aria-label'), 'Conversation actions')
+  assert.equal(more.getAttribute('title'), 'Conversation actions')
+  await act(async () => {
+    click(more)
+    await wait()
+  })
+  const menu = container.querySelector('.dh-context-menu')
+  assert.ok(menu)
+  assert.deepEqual(
+    [...menu.querySelectorAll('button')].map((button) => button.textContent.trim()),
+    ['取消置顶', '重命名', '归档', '删除'],
+  )
+  await act(async () => {
+    dom.window.document.body.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true }))
+    await wait()
+  })
+  assert.equal(container.querySelector('.dh-context-menu'), null)
+})
+
 test('rail supports selecting and batch deleting conversations', async () => {
   const { container, posts } = await renderPanel({
     postHandler: async (body, hostState) => {
@@ -465,6 +490,7 @@ test('rail supports selecting and batch deleting conversations', async () => {
     await wait()
   })
   assert.ok(container.querySelector('.dh-rail-selectbar'))
+  assert.equal(container.querySelectorAll('.dh-rail-more-btn').length, 0)
   assert.equal(container.querySelector('.dh-rail-selectcount').textContent.trim(), '已选 0 项')
   assert.equal(container.querySelector('.dh-rail-delete-btn').disabled, true)
   assert.equal(container.querySelector('.dh-rail-selectall').textContent.trim(), '全选')
@@ -828,6 +854,14 @@ test('panel fills the area and the chat follows the DSH conversation layout', ()
   assert.match(clientSource, /\.dh-icon-btn:focus-visible\{[^}]*var\(--dsw-alias-brand-primary/)
   assert.ok(clientSource.includes('@container (max-width:900px)'))
   assert.ok(clientSource.includes('.dh-rail-toggle{display:inline-flex}'))
+  assert.match(clientSource, /\.dh-rail-list\{[^}]*overflow:auto/)
+  assert.match(clientSource, /\.dh-context-menu\{[^}]*max-width:calc\(100vw - 16px\)[^}]*max-height:calc\(100dvh - 16px\)[^}]*overflow:auto/)
+  assert.match(clientSource, /\.dh-md-tablewrap\{[^}]*overflow-x:auto/)
+  assert.match(clientSource, /\.dh-md-table\{width:max-content;min-width:100%;table-layout:auto\}/)
+  assert.match(clientSource, /\.dh-tool-text,\.dh-reasoning pre\{[^}]*overflow-x:auto/)
+  assert.match(clientSource, /\.dh-rail-more-btn\{display:inline-flex;width:40px;height:40px\}/)
+  assert.match(clientSource, /\.dh-tool-summary,\.dh-reasoning summary\{min-height:40px\}/)
+  assert.match(clientSource, /\.dh-input,\.dh-cwd-input,\.dh-rail-search,\.dh-search,\.dh-select\{font-size:16px\}/)
 })
 
 test('chat empty state offers prompt suggestions that fill the composer', async () => {
