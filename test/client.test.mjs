@@ -210,6 +210,16 @@ function findButton(container, label) {
   return [...container.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === label)
 }
 
+function assertShortClickableLabels(container, context) {
+  const short = (text) => /^[\u4e00-\u9fff]{2,4}$/.test(text) || /^[A-Za-z]+$/.test(text)
+  for (const element of container.querySelectorAll('button, a, summary')) {
+    if (element.matches('.dh-icon-btn, .dh-rail-item, .dh-rail-backdrop, .dh-md a, .dh-tool-summary')) continue
+    const text = element.textContent.replace(/\s+/g, ' ').trim()
+    if (!text) continue
+    assert.ok(short(text), `${context}: clickable text must be one word or 2-4 Chinese characters: "${text}"`)
+  }
+}
+
 async function renderPanel({ initialData, postHandler } = {}) {
   const snapshot = initialData || payload()
   const posts = []
@@ -260,6 +270,17 @@ test('client bundle registers the Hermes sidebar entry, panel and matching dicti
   for (const key of ['panel.title', 'gateway.restart', 'session.loadMore', 'composer.hint', 'job.cancel']) {
     assert.ok(dicts.zh[key], `zh dictionary contains ${key}`)
     assert.ok(dicts.en[key], `en dictionary contains ${key}`)
+  }
+  for (const key of [
+    'chat.selectAllShort',
+    'chat.selectNoneShort',
+    'chat.deleteSelectedShort',
+    'chat.suggest1Short',
+    'chat.suggest2Short',
+    'chat.suggest3Short',
+  ]) {
+    assert.match(dicts.zh[key], /^[\u4e00-\u9fff]{2,4}$/, `zh ${key} is 2-4 characters`)
+    assert.match(dicts.en[key], /^[A-Za-z]+$/, `en ${key} is one word`)
   }
   const sidebar = host.registrations.find((registration) => registration.slot === 'sidebar.panellist')
   assert.equal(sidebar.options.id, 'hermes')
@@ -446,6 +467,12 @@ test('rail supports selecting and batch deleting conversations', async () => {
   assert.ok(container.querySelector('.dh-rail-selectbar'))
   assert.equal(container.querySelector('.dh-rail-selectcount').textContent.trim(), '已选 0 项')
   assert.equal(container.querySelector('.dh-rail-delete-btn').disabled, true)
+  assert.equal(container.querySelector('.dh-rail-selectall').textContent.trim(), '全选')
+  assert.equal(container.querySelector('.dh-rail-selectall').getAttribute('title'), '全选')
+  assert.equal(container.querySelector('.dh-rail-selectall').getAttribute('aria-label'), '全选')
+  assert.equal(container.querySelector('.dh-rail-delete-btn').textContent.trim(), '删除')
+  assert.equal(container.querySelector('.dh-rail-delete-btn').getAttribute('title'), '删除选中')
+  assert.equal(container.querySelector('.dh-rail-delete-btn').getAttribute('aria-label'), '删除选中')
 
   let items = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
   assert.equal(items.length, 2)
@@ -463,6 +490,9 @@ test('rail supports selecting and batch deleting conversations', async () => {
     await wait()
   })
   assert.equal(container.querySelector('.dh-rail-selectcount').textContent.trim(), '已选 2 项')
+  assert.equal(container.querySelector('.dh-rail-selectall').textContent.trim(), '清空')
+  assert.equal(container.querySelector('.dh-rail-selectall').getAttribute('title'), '取消全选')
+  assert.equal(container.querySelector('.dh-rail-selectall').getAttribute('aria-label'), '取消全选')
   await act(async () => {
     click(container.querySelector('.dh-rail-selectall'))
     await wait()
@@ -811,11 +841,73 @@ test('chat empty state offers prompt suggestions that fill the composer', async 
   assert.equal(container.querySelector('.dh-composer-hint'), null)
   const suggestions = container.querySelectorAll('.dh-suggestion')
   assert.ok(suggestions.length >= 3)
+  assert.deepEqual([...suggestions].map((button) => button.textContent.trim()), ['看目录', '看结构', '写测试'])
+  for (const button of suggestions) {
+    assert.match(button.textContent.trim(), /^[\u4e00-\u9fff]{2,4}$/)
+    assert.ok(button.getAttribute('title'))
+    assert.equal(button.getAttribute('aria-label'), button.getAttribute('title'))
+  }
   await act(async () => {
     click(suggestions[0])
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
-  assert.equal(container.querySelector('.dh-composer-input').value, suggestions[0].textContent)
+  assert.equal(container.querySelector('.dh-composer-input').value, suggestions[0].getAttribute('title'))
+  assert.equal(container.querySelector('.dh-composer-input').value, '看看当前目录里有什么文件')
+})
+
+test('text-bearing clickable controls keep one-word labels across panel states', async () => {
+  const { container } = await renderPanel()
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30))
+  assertShortClickableLabels(container, 'chat hero')
+
+  await act(async () => {
+    click(findButton(container, 'Select conversations'))
+    await wait()
+  })
+  assertShortClickableLabels(container, 'session selection')
+  await act(async () => {
+    click(findButton(container, 'Exit selection'))
+    await wait()
+  })
+
+  const alphaItem = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+    .find((item) => item.textContent.includes('Alpha'))
+  await act(async () => {
+    alphaItem.dispatchEvent(new dom.window.MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 120,
+      clientY: 160,
+    }))
+    await wait()
+  })
+  assertShortClickableLabels(container, 'session context menu')
+  await act(async () => {
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wait()
+  })
+
+  await act(async () => {
+    click(findButton(container, 'Stats'))
+    await wait()
+  })
+  assertShortClickableLabels(container, 'stats')
+
+  await act(async () => {
+    click(findButton(container, 'Chat'))
+    await wait()
+  })
+  const alpha = [...container.querySelectorAll('.dh-rail-item:not(.dh-rail-new)')]
+    .find((item) => item.textContent.includes('Alpha'))
+  await act(async () => {
+    click(alpha)
+    await wait()
+  })
+  await act(async () => {
+    click(findButton(container, 'Open in sessions'))
+    await wait()
+  })
+  assertShortClickableLabels(container, 'conversation detail')
 })
 
 test('chat composer sends with Enter and keeps Shift+Enter for a newline', async () => {
